@@ -5,6 +5,8 @@ let cards = [];
 let editing = null;
 let skills = [];
 let conditions = {};
+let builds = {};
+let buildsError = '';
 
 const ZOOMS = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5];
 // background opacity per card; text stays fully visible
@@ -99,6 +101,11 @@ function cardContent(c, box) {
     if (c.favorites) {
       const update = () => { const n = favoriteResults(c, update); res.replaceWith(n); res = n; };
       let res = favoriteResults(c, update);
+      box.append(res);
+    }
+    if (c.builds) {
+      const update = () => { const n = buildResults(c, update); res.replaceWith(n); res = n; };
+      let res = buildResults(c, update);
       box.append(res);
     }
     if (c.skills) {
@@ -368,11 +375,23 @@ function skillItem(s, c, update) {
   star.title = fav ? t('Quitar de favoritas') : t('Añadir a favoritas');
   star.setAttribute('aria-label', `${star.title}: ${s.name}`);
   star.onclick = () => toggleFavorite(s.name);
+  const extra = [];
+  if (!c.builds) {
+    const bc = buildsCard();
+    const target = bc && curBuild(bc);
+    const inB = !!target && builds[target].includes(s.name);
+    const plus = make('button', inB ? '✓' : '＋', 'tool star-btn');
+    plus.setAttribute('aria-pressed', String(inB));
+    plus.title = !target ? t('Añadir a una build nueva') : inB ? t('Quitar de la build «{name}»', { name: target }) : t('Añadir a la build «{name}»', { name: target });
+    plus.setAttribute('aria-label', `${plus.title}: ${s.name}`);
+    plus.onclick = () => toggleBuild(s.name);
+    extra.push(plus);
+  }
   const open = c.detail === s.name;
   const more = make('button', open ? t('Menos') : t('Más'), 'tool more-btn');
   more.setAttribute('aria-expanded', String(open));
   more.onclick = () => { c.detail = open ? '' : s.name; window.api.save(cards); update(); };
-  p.append(make('strong', s.name), star, more, document.createElement('br'), skillDesc(s));
+  p.append(make('strong', s.name), star, ...extra, more, document.createElement('br'), skillDesc(s));
   return open ? [p, skillDetail(s)] : [p];
 }
 
@@ -393,6 +412,131 @@ function favoriteResults(c, update) {
   const list = (c.favs || []).map((n) => skills.find((s) => s.name === n)).filter(Boolean);
   if (!list.length) box.textContent = t('Pulsa ☆ junto a una habilidad (en la tarjeta de habilidades) para añadirla aquí.');
   for (const s of list) box.append(...skillItem(s, c, update));
+  return box;
+}
+
+// Builds: named skill lists in builds.json, shared by every configuration. A card only stores which one it shows.
+const buildsCard = () => cards.find((x) => x.builds);
+const curBuild = (c) => (builds[c.build] ? c.build : Object.keys(builds)[0]);
+function saveBuilds() {
+  if (buildsError) return; // builds.json could not be read: never save over it
+  window.api.saveBuilds(builds);
+  window.api.save(cards);
+  render();
+}
+function toggleBuild(name) {
+  let bc = buildsCard();
+  if (!bc) cards.push((bc = { title: t('Builds'), body: '', image: '', builds: true }));
+  bc.build = curBuild(bc);
+  if (!bc.build) builds[(bc.build = t('Mi build'))] = [];
+  const l = builds[bc.build];
+  builds[bc.build] = l.includes(name) ? l.filter((n) => n !== name) : [...l, name];
+  saveBuilds();
+}
+
+function buildResults(c, update) {
+  const box = make('div', null, 'skills');
+  if (buildsError) { box.textContent = t('No se pudo leer builds.json: {v}', { v: buildsError }); return box; }
+  const cur = curBuild(c);
+  const button = (text, title, fn) => {
+    const b = make('button', text, 'tool');
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.onclick = fn;
+    return b;
+  };
+  const bar = make('div', null, 'skill-filters');
+  if (cur) {
+    const sel = document.createElement('select');
+    sel.setAttribute('aria-label', t('Build'));
+    sel.append(...Object.keys(builds).map((n) => new Option(n)));
+    sel.value = cur;
+    sel.onchange = () => { c.build = sel.value; window.api.save(cards); update(); };
+    bar.append(sel);
+  }
+  const name = make('input', null, 'build-name');
+  name.placeholder = t('Nombre de la build');
+  name.setAttribute('aria-label', name.placeholder);
+  name.maxLength = 60;
+  const newName = () => {
+    const n = name.value.trim();
+    if (n && !builds[n]) return n;
+    name.focus();
+  };
+  const uniqueName = (base) => {
+    const b = base.slice(0, 54);
+    let n = b, k = 2;
+    while (builds[n]) n = `${b} (${k++})`;
+    return n;
+  };
+  bar.append(name, button(t('Crear'), t('Crear build'), () => {
+    const n = newName();
+    if (n) { builds[n] = []; c.build = n; saveBuilds(); }
+  }), button(t('Pegar'), t('Pegar una build copiada (de un amigo o con «Copiar»)'), async () => {
+    if (!skills.length) return alert(t('Cargando habilidades de GameTora…'));
+    let b;
+    try { b = parseBuild(await navigator.clipboard.readText()); } catch {}
+    if (!b) return alert(t('El portapapeles no tiene una build. Copia una con el botón «Copiar».'));
+    const found = b.skills.map((n) => skills.find((s) => plain(s.name) === plain(n))?.name);
+    const n = uniqueName(b.name);
+    builds[n] = [...new Set(found.filter(Boolean))];
+    c.build = n;
+    saveBuilds();
+    const miss = found.filter((x) => !x).length;
+    if (miss) alert(t('Build «{name}» pegada. {n} habilidades no se encontraron y se omitieron.', { name: n, n: miss }));
+  }));
+  if (cur) {
+    bar.append(button(t('Copiar'), t('Copiar la build como texto para compartirla'), (e) => {
+      const b = e.currentTarget;
+      navigator.clipboard.writeText(buildText(cur, builds[cur])).then(() => { b.textContent = t('¡Copiada!'); },
+        () => alert(t('No se pudo copiar al portapapeles.')));
+    }), button(t('Duplicar'), t('Duplicar build (usa el nombre escrito, o «copia»)'), () => {
+      const n = uniqueName(name.value.trim() || t('{name} (copia)', { name: cur }));
+      builds[n] = [...builds[cur]];
+      c.build = n;
+      saveBuilds();
+    }));
+    bar.append(button(t('Renombrar'), t('Renombrar build'), () => {
+      const n = newName();
+      if (!n) return;
+      builds = Object.fromEntries(Object.entries(builds).map(([k, v]) => [k === cur ? n : k, v])); // keep the order
+      for (const x of cards) if (x.build === cur) x.build = n;
+      c.build = n;
+      saveBuilds();
+    }), button(t('Borrar'), t('Borrar build'), () => {
+      if (!confirm(t('¿Borrar la build «{name}»?', { name: cur }))) return;
+      delete builds[cur];
+      delete c.build;
+      saveBuilds();
+    }));
+  }
+  box.append(bar);
+  if (!cur) { box.append(t('Crea una build en modo edición o pulsa ＋ junto a una habilidad.')); return box; }
+  const add = make('input', null, 'skill-search');
+  add.type = 'search';
+  add.placeholder = t('Añadir habilidad (elige de la lista)');
+  add.setAttribute('aria-label', add.placeholder);
+  add.setAttribute('list', 'skill-names');
+  add.onchange = () => {
+    const s = skills.find((x) => x.name.toLowerCase() === add.value.trim().toLowerCase());
+    if (s && !builds[cur].includes(s.name)) { builds[cur].push(s.name); saveBuilds(); }
+  };
+  box.append(make('h4', cur), add);
+  if (!skills.length) { box.append(t('Cargando habilidades de GameTora…')); return box; }
+  const list = builds[cur];
+  const sp = list.reduce((a, n) => a + (skills.find((s) => s.name === n)?.cost || 0), 0);
+  if (sp) box.append(make('small', t('Coste total: {n} SP (sin descuentos de pistas)', { n: sp }), 'active-filters'));
+  if (!list.length) box.append(t('Lista vacía: añade habilidades con el buscador o con ＋.'));
+  const move = (i, j) => { [list[i], list[j]] = [list[j], list[i]]; saveBuilds(); };
+  list.forEach((n, i) => {
+    const s = skills.find((x) => x.name === n);
+    if (!s) return; // not in GameTora's list (renamed?): kept in the file, just not shown
+    const [p, ...rest] = skillItem(s, c, update);
+    if (i > 0) p.insertBefore(button('↑', t('Subir: {name}', { name: n }), () => move(i, i - 1)), p.querySelector('br'));
+    if (i < list.length - 1) p.insertBefore(button('↓', t('Bajar: {name}', { name: n }), () => move(i, i + 1)), p.querySelector('br'));
+    p.insertBefore(button('✕', t('Quitar de la build: {name}', { name: n }), () => { list.splice(i, 1); saveBuilds(); }), p.querySelector('br'));
+    box.append(p, ...rest);
+  });
   return box;
 }
 
@@ -547,6 +691,7 @@ function applyLang(lang) {
 
 window.api.getSettings().then((s) => { applyLang(s.lang); render(); });
 window.api.load().then((c) => { cards = c; render(); });
+window.api.builds().then((b) => { builds = b; render(); }, (e) => { buildsError = errorText(e); render(); });
 
 // configurations: picked at launch, from the toolbar or from the tray
 const picker = document.getElementById('profiles');

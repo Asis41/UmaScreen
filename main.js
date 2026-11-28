@@ -4,6 +4,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { scrape, fetchSkills, fetchSkillIcon, fetchLatestCM, isNewer, fetchLatestRelease } = require('./scrape');
 const { t, setLang } = require('./i18n');
+const { cleanBuilds } = require('./builds');
 
 // "Predeterminada" is cards.json; each named configuration (one per CM, say) is profiles/<name>.json
 const DEFAULT_STORE = path.join(app.getPath('userData'), 'cards.json');
@@ -59,6 +60,20 @@ function save(cards) {
   // write-then-rename so a crash mid-write can't wipe the notes
   fs.writeFileSync(STORE + '.tmp', JSON.stringify(cards, null, 2));
   fs.renameSync(STORE + '.tmp', STORE);
+}
+
+// skill builds: one file shared by every configuration
+const BUILDS = path.join(app.getPath('userData'), 'builds.json');
+function loadBuilds() {
+  try { return cleanBuilds(JSON.parse(fs.readFileSync(BUILDS, 'utf8'))); }
+  catch (e) {
+    if (e.code === 'ENOENT') return {};
+    throw e; // corrupt: never save over it
+  }
+}
+function saveBuilds(b) {
+  fs.writeFileSync(BUILDS + '.tmp', JSON.stringify(cleanBuilds(b), null, 2));
+  fs.renameSync(BUILDS + '.tmp', BUILDS);
 }
 
 // names come from the renderer and become file names: keep letters, digits, space . _ - only
@@ -408,6 +423,8 @@ app.whenReady().then(() => {
   ipcMain.on('click-through', (_, on) => { if (!editMode) win.setIgnoreMouseEvents(on, { forward: true }); });
   ipcMain.handle('refresh', refreshAll);
   ipcMain.handle('skills', skills);
+  ipcMain.handle('builds', loadBuilds);
+  ipcMain.handle('save-builds', (_, b) => saveBuilds(b));
   ipcMain.handle('profiles', listProfiles);
   ipcMain.handle('use-profile', (_, name) => useProfile(name));
   ipcMain.handle('create-profile', (_, name, base) => createProfile(name, base));

@@ -20,5 +20,11 @@
     "condViewer": true,
     "query": "",
     "skill": ""
+  },
+  {
+    "title": "Builds",
+    "body": "",
+    "image": "",
+    "builds": true
   }
 ]

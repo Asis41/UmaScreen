@@ -65,10 +65,10 @@ body.edit .edit-btn, body.edit .tool, .card.live .edit-btn, .card.live .tool { d
 body.edit .skill-search, .card.live .skill-search { display: block; }
 .skill-filters { display: none; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 6px; }
 body.edit .skill-filters, .card.live .skill-filters { display: grid; }
-.skill-filters select {
-  background: #11131c; color: var(--text); border: 1px solid #3a3f55; border-radius: 6px; padding: 4px; font: inherit;
+.skill-filters select, .skill-filters .build-name {
+  min-width: 0; background: #11131c; color: var(--text); border: 1px solid #3a3f55; border-radius: 6px; padding: 4px; font: inherit;
 }
-.skill-filters select:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.skill-filters select:focus-visible, .skill-filters .build-name:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .active-filters { display: block; margin-bottom: 6px; color: var(--accent); }
 .skills { font-size: 0.9em; color: var(--muted); }
 .skills p { margin: 0 0 6px; white-space: normal; color: var(--text); }
