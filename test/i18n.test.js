@@ -23,7 +23,7 @@ for (const re of blocks) {
 // static texts and placeholders of index.html (applyLang in renderer.js)
 const html = read('index.html').replace(/<script[\s\S]*?<\/script>/g, '');
 for (const m of html.matchAll(/>([^<]+)</g)) if (m[1].trim()) texts.add(m[1].trim());
-for (const m of html.matchAll(/placeholder="([^"]+)"/g)) texts.add(m[1]);
+for (const m of html.matchAll(/(?:placeholder|title)="([^"]+)"/g)) texts.add(m[1]);
 
 const missing = [...texts].filter((s) => !(s in EN));
 assert.deepStrictEqual(missing, [], `Faltan en EN (i18n.js):\n${missing.join('\n')}`);

@@ -20,7 +20,10 @@ const ICON = path.join(__dirname, 'icon.png');
 // Global settings (not per configuration): shortcuts, screen, configuration to open at launch
 const SETTINGS = path.join(app.getPath('userData'), 'settings.json');
 const DEFAULT_KEYS = { edit: 'CommandOrControl+Shift+E', toggle: 'CommandOrControl+Shift+O', refresh: 'CommandOrControl+Shift+R' };
-let settings = { remember: null, display: null, lang: null, keys: { ...DEFAULT_KEYS } };
+let settings = { remember: null, display: null, lang: null, theme: 'pink', scale: 1, alpha: 0.78, compact: false, keys: { ...DEFAULT_KEYS } };
+const THEMES = ['pink', 'blue', 'green', 'gold', 'purple']; // CSS [data-theme] in style.css
+const SCALES = [0.8, 0.9, 1, 1.1, 1.25, 1.4]; // text size of every card
+const ALPHAS = [0.95, 0.78, 0.6, 0.4, 0.2, 0]; // card background opacity (same values as ◐ in renderer.js)
 function loadSettings() {
   try {
     const s = JSON.parse(fs.readFileSync(SETTINGS, 'utf8'));
@@ -186,7 +189,7 @@ async function refreshAll() {
     if (!c.url || !(c.selector || c.section)) continue;
     if (results.has(key(c))) continue;
     try {
-      results.set(key(c), { ...(await scrape(c.url, c.selector, c.section)), error: '' });
+      results.set(key(c), { ...(await scrape(c.url, c.selector, c.section)), error: '', updated: Date.now() });
     } catch (e) {
       results.set(key(c), { error: e.message }); // keep last good content
     }
@@ -203,6 +206,8 @@ async function refreshAll() {
   }
   save(cards);
   win?.webContents.send('cards', cards);
+  const errors = [...results.values()].filter((r) => r.error).length;
+  if (results.size) win?.webContents.send('refreshed', { errors });
 }
 
 // ~130 icons shared by ~2000 skills: each is downloaded once, then only new ones
@@ -281,6 +286,12 @@ function getSettings() {
   return {
     remember: settings.remember,
     lang: settings.lang,
+    theme: THEMES.includes(settings.theme) ? settings.theme : 'pink',
+    scale: SCALES.includes(settings.scale) ? settings.scale : 1,
+    alpha: ALPHAS.includes(settings.alpha) ? settings.alpha : 0.78,
+    compact: !!settings.compact,
+    scales: SCALES,
+    alphas: ALPHAS,
     keys: settings.keys,
     display: targetDisplay().id,
     displays: screen.getAllDisplays().map((d, i) => ({
@@ -309,6 +320,10 @@ function setSettings(patch = {}) {
     setLang(settings.lang);
     tray?.setToolTip(`UmaScreen · ${profile || t('Predeterminada')}`);
   }
+  if (THEMES.includes(patch.theme)) settings.theme = patch.theme;
+  if (SCALES.includes(patch.scale)) settings.scale = patch.scale;
+  if (ALPHAS.includes(patch.alpha)) settings.alpha = patch.alpha;
+  if ('compact' in patch) settings.compact = !!patch.compact;
   if (patch.keys) {
     for (const [k, acc] of Object.entries(patch.keys)) {
       if (!(k in ACTIONS)) continue;
