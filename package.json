@@ -19,6 +19,7 @@
       "defaults-cm.json",
       "es.json",
       "icon.png",
+      "fonts/**",
       "!test"
     ],
     "win": {

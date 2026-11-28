@@ -9,11 +9,12 @@
   <header id="toolbar" hidden>
     <span id="mode-label">Modo edición</span>
     <button id="profiles-btn">Configuraciones</button>
-    <button id="settings-btn">Ajustes</button>
     <button id="add">+ Tarjeta</button>
-    <button id="refresh">Actualizar webs</button>
-    <button id="restack">Recolocar todas</button>
-    <button id="folder">Carpeta de datos</button>
+    <!-- icon buttons: the icon comes from CSS, the hidden text is the accessible name -->
+    <button id="refresh" class="icon" title="Actualizar webs"><span class="sr">Actualizar webs</span></button>
+    <button id="restack" class="icon" title="Recolocar todas"><span class="sr">Recolocar todas</span></button>
+    <button id="folder" class="icon" title="Carpeta de datos"><span class="sr">Carpeta de datos</span></button>
+    <button id="settings-btn" class="icon" title="Ajustes"><span class="sr">Ajustes</span></button>
   </header>
   <aside id="panel" hidden>
     <h2>Tarjetas</h2>
@@ -22,6 +23,7 @@
     <ul id="toggles"></ul>
   </aside>
   <main id="cards"></main>
+  <div id="toast" role="status" hidden></div>
   <datalist id="skill-names"></datalist>
   <datalist id="group-names"></datalist>
 
@@ -43,6 +45,11 @@
     <form method="dialog">
       <h2>Ajustes</h2>
       <label>Idioma / Language <select id="set-lang"><option value="es">Español</option><option value="en">English</option></select></label>
+      <label>Tema de color <select id="set-theme"><option value="pink">Rosa</option><option value="blue">Azul</option><option value="green">Verde</option><option value="gold">Dorado</option><option value="purple">Morado</option></select></label>
+      <label>Tamaño del texto de las tarjetas <select id="set-scale"></select></label>
+      <label>Transparencia del fondo de las tarjetas <select id="set-alpha"></select></label>
+      <small class="hint">Se aplica a todas; después puedes cambiar una sola con ◐.</small>
+      <label class="check"><input type="checkbox" id="set-compact"> Modo compacto (menos espacio dentro de las tarjetas)</label>
       <label class="check"><input type="checkbox" id="set-autostart"> Arrancar con Windows</label>
       <small id="set-autostart-note" class="hint">Solo disponible en el .exe (no al ejecutar con npm start).</small>
       <label>Pantalla del overlay <select id="set-display"></select></label>

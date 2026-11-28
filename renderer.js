@@ -11,6 +11,7 @@ let buildsError = '';
 const ZOOMS = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5];
 // background opacity per card; text stays fully visible
 const ALPHAS = [0.78, 0.6, 0.4, 0.2, 0, 0.95];
+let baseAlpha = 0.78; // from Ajustes; a card's own ◐ overrides it
 
 function render() {
   renderPanel();
@@ -61,8 +62,8 @@ function render() {
     h.append(grip, fold,
       tool('A−', t('Reducir texto'), () => { c.zoom = ZOOMS[Math.max(0, z - 1)]; save(); }),
       tool('A+', t('Ampliar texto'), () => { c.zoom = ZOOMS[Math.min(ZOOMS.length - 1, z + 1)]; save(); }),
-      tool('◐', t('Transparencia del fondo ({p} %)', { p: Math.round((1 - (c.alpha ?? ALPHAS[0])) * 100) }), () => {
-        c.alpha = ALPHAS[(ALPHAS.indexOf(c.alpha ?? ALPHAS[0]) + 1) % ALPHAS.length];
+      tool('◐', t('Transparencia del fondo ({p} %)', { p: Math.round((1 - (c.alpha ?? baseAlpha)) * 100) }), () => {
+        c.alpha = ALPHAS[(ALPHAS.indexOf(c.alpha ?? baseAlpha) + 1) % ALPHAS.length];
         save();
       }));
     if (c.w || c.h || (c.zoom && c.zoom !== 1)) {
@@ -162,7 +163,24 @@ function cardContent(c, box) {
       e.textContent = c.error;
       box.append(e);
     }
+    if (c.url && c.updated) {
+      const u = make('small', ago(c.updated), 'updated');
+      u.dataset.t = c.updated;
+      box.append(u);
+    }
 }
+
+// "Actualizado hace 12 minutos"; refreshed every minute without re-rendering (that would steal focus from search boxes)
+function ago(ms) {
+  const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
+  const [n, unit] = m < 60 ? [m, 'minute'] : m < 1440 ? [Math.round(m / 60), 'hour'] : [Math.round(m / 1440), 'day'];
+  return t('Actualizado {when}', { when: new Intl.RelativeTimeFormat(LANG, { numeric: 'auto' }).format(-n, unit) });
+}
+setInterval(() => { for (const u of document.querySelectorAll('.updated')) u.textContent = ago(Number(u.dataset.t)); }, 60000);
+
+// loading and "nothing here" messages share one look
+const loading = (text) => make('div', text, 'empty loading');
+const empty = (text) => make('div', text, 'empty');
 
 // suggestions for the editor's "group" field
 function renderGroups() {
@@ -185,6 +203,8 @@ const SKILL_FILTERS = [
   ['rarity', 'Rareza', [['r1', 'Normal'], ['r2', 'Dorada'], ['uniq', 'Única'], ['evo', 'Evolucionada']]],
   ['server', 'Versión', [['glb', 'Global'], ['jp', 'Solo Japón']]],
 ];
+// chips on each skill line: what it does, style and distance (rarity already shows as the name colour)
+const TAG_LABELS = Object.fromEntries(SKILL_FILTERS.filter(([k]) => ['kind', 'style', 'dist'].includes(k)).flatMap(([, , o]) => o));
 // style/distance: a skill with no tag of that group works for any, so it passes too
 const ANY_OK = new Set(['style', 'dist']);
 
@@ -257,7 +277,7 @@ const MAX_CONDITIONS = 15;
 function conditionResults(c) {
   const box = make('div', null, 'cond-viewer');
   const names = Object.keys(conditions).sort();
-  if (!names.length) { box.textContent = t('Cargando condiciones de GameTora…'); return box; }
+  if (!names.length) { box.append(loading(t('Cargando condiciones de GameTora…'))); return box; }
   const want = (c.skill || '').trim().toLowerCase();
   const skill = want && skills.find((s) => s.name.toLowerCase() === want);
   const words = searchWords(c.query);
@@ -282,7 +302,7 @@ function conditionResults(c) {
     const t = plain(`${n} ${conditions[n].desc} ${conditions[n].es?.desc || ''}`);
     return words.every((w) => t.includes(w));
   });
-  if (!hits.length) box.append(make('p', t('Sin resultados.')));
+  if (!hits.length) box.append(empty(t('Sin resultados. Prueba con otras palabras.')));
   for (const n of hits.slice(0, MAX_CONDITIONS)) {
     const k = conditions[n];
     const item = make('div', null, 'skill-detail');
@@ -334,8 +354,8 @@ function skillResults(c, update) {
   box.className = 'skills';
   const words = searchWords(c.query);
   const active = SKILL_FILTERS.flatMap(([key, , opts]) => opts.filter(([v]) => v === c.filters?.[key]).map(([, x]) => t(x)));
-  if (!skills.length) box.textContent = t('Cargando habilidades de GameTora…');
-  else if (!words.length && !active.length) box.textContent = t('Escribe o elige un filtro en modo edición.');
+  if (!skills.length) box.append(loading(t('Cargando habilidades de GameTora…')));
+  else if (!words.length && !active.length) box.append(empty(t('Escribe o elige un filtro en modo edición.')));
   else {
     if (active.length) {
       const line = document.createElement('small');
@@ -347,7 +367,7 @@ function skillResults(c, update) {
       const t = plain(`${s.name} ${s.desc} ${s.desc_es}`);
       return words.every((w) => t.includes(w)) && passesFilters(s, c.filters);
     });
-    if (!hits.length) box.append(t('Sin resultados.'));
+    if (!hits.length) box.append(empty(t('Sin resultados. Prueba con otras palabras o quita algún filtro.')));
     for (const s of hits.slice(0, MAX_SKILLS)) box.append(...skillItem(s, c, update));
     if (hits.length > MAX_SKILLS) {
       const more = document.createElement('small');
@@ -361,6 +381,9 @@ function skillResults(c, update) {
 // one skill line (icon, name, ⭐, Más, description) + its detail when open; c = the card that owns `detail`
 function skillItem(s, c, update) {
   const p = document.createElement('p');
+  // name colour like in the game: gold, unique (rainbow), evolved
+  const rarity = ['uniq', 'evo', 'r2'].find((r) => s.tags?.includes(r));
+  if (rarity) p.className = `rarity-${rarity}`;
   if (s.icon) {
     const img = document.createElement('img');
     img.className = 'skill-icon';
@@ -391,7 +414,14 @@ function skillItem(s, c, update) {
   const more = make('button', open ? t('Menos') : t('Más'), 'tool more-btn');
   more.setAttribute('aria-expanded', String(open));
   more.onclick = () => { c.detail = open ? '' : s.name; window.api.save(cards); update(); };
-  p.append(make('strong', s.name), star, ...extra, more, document.createElement('br'), skillDesc(s));
+  p.append(make('strong', s.name));
+  if (s.cost) p.append(make('span', `${s.cost} SP`, 'chip chip-sp'));
+  p.append(star, ...extra, more);
+  const chips = (s.tags || []).filter((x) => TAG_LABELS[x]).map((x) => make('span', t(TAG_LABELS[x]), `chip chip-${x}`));
+  if (s.tags?.includes('jp')) chips.push(make('span', 'JP', 'chip chip-jp'));
+  if (chips.length) { const row = make('span', null, 'chips'); row.append(...chips); p.append(row); }
+  else p.append(document.createElement('br'));
+  p.append(skillDesc(s));
   return open ? [p, skillDetail(s)] : [p];
 }
 
@@ -408,7 +438,7 @@ function toggleFavorite(name) {
 
 function favoriteResults(c, update) {
   const box = make('div', null, 'skills');
-  if (!skills.length) { box.textContent = t('Cargando habilidades de GameTora…'); return box; }
+  if (!skills.length) { box.append(loading(t('Cargando habilidades de GameTora…'))); return box; }
   const list = (c.favs || []).map((n) => skills.find((s) => s.name === n)).filter(Boolean);
   if (!list.length) box.textContent = t('Pulsa ☆ junto a una habilidad (en la tarjeta de habilidades) para añadirla aquí.');
   for (const s of list) box.append(...skillItem(s, c, update));
@@ -522,7 +552,7 @@ function buildResults(c, update) {
     if (s && !builds[cur].includes(s.name)) { builds[cur].push(s.name); saveBuilds(); }
   };
   box.append(make('h4', cur), add);
-  if (!skills.length) { box.append(t('Cargando habilidades de GameTora…')); return box; }
+  if (!skills.length) { box.append(loading(t('Cargando habilidades de GameTora…'))); return box; }
   const list = builds[cur];
   const sp = list.reduce((a, n) => a + (skills.find((s) => s.name === n)?.cost || 0), 0);
   if (sp) box.append(make('small', t('Coste total: {n} SP (sin descuentos de pistas)', { n: sp }), 'active-filters'));
@@ -635,7 +665,18 @@ editor.addEventListener('close', async () => {
 });
 
 document.getElementById('add').onclick = () => open(null);
-document.getElementById('refresh').onclick = () => window.api.refresh();
+document.getElementById('refresh').onclick = () => { toast(t('Actualizando webs…')); window.api.refresh(); };
+
+// short notice that fades by itself (never takes the mouse)
+const toastEl = document.getElementById('toast');
+let toastTimer;
+function toast(text) {
+  toastEl.textContent = text;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4000);
+}
+window.api.onRefreshed(({ errors }) => toast(errors ? t('Webs actualizadas · {n} con error ⚠', { n: errors }) : t('Webs actualizadas ✓')));
 document.getElementById('folder').onclick = () => window.api.openFolder();
 document.getElementById('restack').onclick = () => {
   if (!confirm(t('¿Volver a poner todas las tarjetas en la columna de la derecha? (tamaños y zoom se conservan)'))) return;
@@ -681,15 +722,26 @@ const staticTexts = [];
   for (let n; (n = walk.nextNode());) if (n.textContent.trim()) staticTexts.push([n, n.textContent]);
 }
 const staticPlaceholders = [...document.querySelectorAll('[placeholder]')].map((e) => [e, e.placeholder]);
+const staticTitles = [...document.querySelectorAll('[title]')].map((e) => [e, e.title]);
 function applyLang(lang) {
   setLang(lang);
   document.documentElement.lang = LANG;
   for (const [n, orig] of staticTexts) n.textContent = orig.replace(orig.trim(), t(orig.trim()));
   for (const [e, orig] of staticPlaceholders) e.placeholder = t(orig);
+  for (const [e, orig] of staticTitles) e.title = t(orig);
   setProfileLabel();
 }
 
-window.api.getSettings().then((s) => { applyLang(s.lang); render(); });
+// look settings (Ajustes): colour theme, text size and transparency of every card, compact mode
+function applyLook(s) {
+  const root = document.documentElement;
+  root.dataset.theme = s.theme;
+  root.style.setProperty('--scale', s.scale);
+  root.style.setProperty('--alpha', s.alpha);
+  baseAlpha = s.alpha;
+  document.body.classList.toggle('compact', s.compact);
+}
+window.api.getSettings().then((s) => { applyLang(s.lang); applyLook(s); render(); });
 window.api.load().then((c) => { cards = c; render(); });
 window.api.builds().then((b) => { builds = b; render(); }, (e) => { buildsError = errorText(e); render(); });
 
@@ -777,6 +829,14 @@ function showSettings(s) {
     ...s.profiles.map((p) => new Option(p, p)));
   rem.value = s.remember == null ? '__ask' : s.remember;
   document.getElementById('set-lang').value = s.lang;
+  document.getElementById('set-theme').value = s.theme;
+  const scale = document.getElementById('set-scale');
+  scale.replaceChildren(...s.scales.map((v) => new Option(`${Math.round(v * 100)} %`, v)));
+  scale.value = s.scale;
+  const alpha = document.getElementById('set-alpha');
+  alpha.replaceChildren(...s.alphas.map((v) => new Option(`${Math.round((1 - v) * 100)} %`, v)));
+  alpha.value = s.alpha;
+  document.getElementById('set-compact').checked = s.compact;
   document.getElementById('set-keys').replaceChildren(...Object.entries(ACTION_LABELS).map(([k, label]) => {
     const l = make('label', t(label) + ' ');
     const i = make('input');
@@ -818,6 +878,21 @@ document.getElementById('set-lang').onchange = async (e) => {
   applyLang(r.lang);
   render();
   showSettings(r);
+};
+const setLook = async (patch) => {
+  const r = await window.api.setSettings(patch);
+  applyLook(r);
+  render();
+  showSettings(r);
+};
+document.getElementById('set-theme').onchange = (e) => setLook({ theme: e.target.value });
+document.getElementById('set-scale').onchange = (e) => setLook({ scale: Number(e.target.value) });
+document.getElementById('set-compact').onchange = (e) => setLook({ compact: e.target.checked });
+document.getElementById('set-alpha').onchange = (e) => {
+  // "all at once": drop each card's own ◐ in this configuration so the new value shows everywhere
+  for (const c of cards) delete c.alpha;
+  window.api.save(cards);
+  setLook({ alpha: Number(e.target.value) });
 };
 settingsDlg.addEventListener('close', () => {
   // back to click-through unless we're in edit mode

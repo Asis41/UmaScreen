@@ -1,4 +1,7 @@
 /* Personaliza el overlay aquí */
+/* bundled fonts (Latin only, OFL licences in fonts/); anything else falls back to Segoe UI */
+@font-face { font-family: "Nunito"; src: url("fonts/Nunito.woff2") format("woff2"); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: "M PLUS Rounded 1c"; src: url("fonts/MPLUSRounded1c-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 :root {
   --bg-rgb: 16 18 28;
   --bg: rgb(var(--bg-rgb) / 0.78);
@@ -6,11 +9,21 @@
   --muted: #a9adbd;
   --accent: #ff7ab8;
   --radius: 12px;
-  --font: "Segoe UI", system-ui, sans-serif;
+  --font: "Nunito", "Segoe UI", system-ui, sans-serif;
+  --font-title: "M PLUS Rounded 1c", var(--font);
   --size: 14px;
+  --ease: 150ms ease-out;
 }
+/* colour themes (Ajustes): only the accent changes; all are light so dark text on them stays readable */
+[data-theme="blue"] { --accent: #6cb8ff; }
+[data-theme="green"] { --accent: #6fdc9a; }
+[data-theme="gold"] { --accent: #ffc94d; }
+[data-theme="purple"] { --accent: #b99aff; }
+/* thin dark scrollbars instead of the grey Windows ones */
+* { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.25) transparent; }
 
 html, body { margin: 0; background: transparent; color: var(--text); font: var(--size)/1.45 var(--font); }
+#cards { font-size: calc(1em * var(--scale, 1)); }
 main {
   position: fixed; top: 50px; right: 10px; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-end;
   gap: 10px; padding: 10px; max-height: calc(100vh - 60px); overflow-y: auto;
@@ -24,8 +37,13 @@ main {
   border-radius: var(--radius);
   padding: 10px 14px;
   text-shadow: 0 1px 2px #000;
+  /* scaled by --alpha so a fully transparent card (◐ = 0) stays invisible */
+  --depth: 0 4px 14px rgb(0 0 0 / calc(var(--alpha, 0.78) * 0.45));
+  box-shadow: var(--depth);
+  outline: 1px solid rgb(255 255 255 / calc(var(--alpha, 0.78) * 0.08)); outline-offset: -1px;
 }
 .card h2 { margin: 0 0 6px; font-size: 1.1em; display: flex; gap: 6px; }
+.fold, #panel h2, dialog h2, .tab { font-family: var(--font-title); font-weight: 700; }
 /* Moved cards: x/y saved per card; the rest stay in the right column */
 .card.placed { position: fixed; z-index: 2; overflow: auto; }
 /* Resizable from the bottom-right corner in edit mode (or if clickable); w/h saved per card */
@@ -40,8 +58,8 @@ body.edit .card:not(.collapsed), .card.live:not(.collapsed) { resize: both; min-
   flex: 1; background: none; color: var(--accent); padding: 0; border-radius: 4px;
   font-weight: 600; text-align: left; text-shadow: inherit;
 }
-.fold::before { content: "▾ "; display: inline-block; width: 1.1em; }
-.collapsed .fold::before { content: "▸ "; }
+.fold::before { content: "▾"; display: inline-block; width: 1.1em; transition: transform var(--ease); }
+.collapsed .fold::before { transform: rotate(-90deg); }
 .card.collapsed { padding-block: 6px; }
 .card.collapsed h2 { margin: 0; }
 .card.collapsed > :not(h2) { display: none; }
@@ -71,8 +89,15 @@ body.edit .skill-filters, .card.live .skill-filters { display: grid; }
 .skill-filters select:focus-visible, .skill-filters .build-name:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .active-filters { display: block; margin-bottom: 6px; color: var(--accent); }
 .skills { font-size: 0.9em; color: var(--muted); }
-.skills p { margin: 0 0 6px; white-space: normal; color: var(--text); }
-.skills strong { color: var(--accent); }
+.skills p { margin: 0; padding: 5px 4px; white-space: normal; color: var(--text); border-radius: 4px; }
+.skills p + p { border-top: 1px solid rgb(255 255 255 / 0.08); }
+body.edit .skills p:hover, .card.live .skills p:hover { background: rgb(255 255 255 / 0.05); }
+.skills strong { color: var(--text); }
+.skills .rarity-r2 strong { color: #ffd479; }
+.skills .rarity-evo strong { color: #8fe3ff; }
+.skills .rarity-uniq strong {
+  background: linear-gradient(90deg, #ff9a9e, #fad06c, #8ee6a0, #7cc8ff, #c39bff); background-clip: text; color: transparent; text-shadow: none;
+}
 .star-btn { margin-left: 4px; color: #ffd479; }
 .star-btn[aria-pressed="true"] { color: #ffd479; }
 /* user notes (Markdown subset) */
@@ -99,9 +124,40 @@ body.edit .skill-filters, .card.live .skill-filters { display: grid; }
 .cond-viewer .skill-detail { margin: 0 0 6px; max-height: none; }
 .cond-viewer .skill-detail > code:first-child { font-weight: 600; }
 .muted { color: var(--muted); }
+.empty { padding: 8px 4px; color: var(--muted); font-style: italic; }
+.loading::before {
+  content: ""; display: inline-block; width: 0.8em; height: 0.8em; margin-right: 8px; vertical-align: -0.1em;
+  border: 2px solid var(--muted); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.updated { display: block; margin-top: 6px; color: var(--muted); font-size: 0.8em; }
+/* compact mode (Ajustes): less padding so cards cover less of the game */
+body.compact main { gap: 6px; }
+body.compact .card { padding: 6px 10px; }
+body.compact .card h2 { margin-bottom: 3px; }
+body.compact .skills p { padding: 3px 4px; }
+#toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 5; pointer-events: none;
+  padding: 8px 16px; border-radius: 999px; background: #1b1e2b; color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 4px 16px #0008;
+}
+#toast[hidden] { display: none; }
 .how-to { margin-bottom: 6px; font-size: 0.9em; }
 .how-to summary { color: var(--accent); cursor: pointer; }
 .how-to p { margin: 4px 0; white-space: normal; }
+/* skill line extras: SP cost and what-it-does chips */
+.chips { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 2px; }
+.chip {
+  display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 0.78em; line-height: 1.6;
+  background: rgb(255 255 255 / 0.1); color: var(--muted); text-shadow: none; white-space: nowrap;
+}
+.chip-sp { margin-left: 6px; color: var(--text); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.chip-spd { background: rgb(108 184 255 / 0.22); color: #a9d6ff; }
+.chip-acc { background: rgb(255 170 90 / 0.22); color: #ffc58f; }
+.chip-rec { background: rgb(90 220 200 / 0.2); color: #8fe9d8; }
+.chip-grn { background: rgb(120 220 120 / 0.2); color: #a6eba6; }
+.chip-dbf { background: rgb(255 110 110 / 0.22); color: #ffaaaa; }
+.chip-jp { background: none; outline: 1px solid rgb(255 255 255 / 0.25); outline-offset: -1px; }
 .skills .skill-icon { width: 22px; height: 22px; margin: 0 6px 0 0; border-radius: 0; vertical-align: middle; }
 
 /* Content downloaded from webs (tables, icons) */
@@ -109,7 +165,7 @@ body.edit .skill-filters, .card.live .skill-filters { display: grid; }
 .web p { margin: 6px 0; white-space: normal; }
 .web table { width: 100%; border-collapse: collapse; margin: 4px 0; }
 .web th, .web td { border: 1px solid rgba(255, 255, 255, 0.15); padding: 4px 6px; vertical-align: top; text-align: left; }
-.web th { background: rgba(255, 122, 184, 0.18); color: var(--accent); }
+.web th { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 .web img { margin: 0 4px 0 0; border-radius: 4px; vertical-align: middle; max-width: 100%; height: auto; }
 .web img[width="728"] { width: 100%; }
 
@@ -136,7 +192,7 @@ body.edit .fold:hover { filter: brightness(1.25); }
 #toggles li > label:first-child:has(input:not(:checked)) { color: var(--muted); }
 #toggles .warn { color: #ffb86b; }
 /* clickable outside edit mode: thin accent ring so you know it blocks the game there */
-body:not(.edit) .card.live { box-shadow: 0 0 0 1px var(--accent); }
+body:not(.edit) .card.live { box-shadow: 0 0 0 1px var(--accent), var(--depth); }
 
 #toolbar {
   position: fixed; top: 0; right: 20px; z-index: 3;
@@ -145,15 +201,30 @@ body:not(.edit) .card.live { box-shadow: 0 0 0 1px var(--accent); }
 }
 #toolbar[hidden] { display: none; }
 #toolbar span { margin-right: auto; color: var(--muted); }
+#toolbar .icon { width: 32px; padding-inline: 0; }
+#refresh::before { content: "↻"; }
+#restack::before { content: "⤢"; }
+#folder::before { content: "📁"; }
+#settings-btn::before { content: "⚙"; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* only the main action stands out; the rest are quiet */
+#toolbar button:not(#add) { background: rgb(255 255 255 / 0.1); color: var(--text); }
+#toolbar button:not(#add):hover { background: rgb(255 255 255 / 0.18); filter: none; }
 
 button {
   background: var(--accent); color: #111; border: 0; border-radius: 6px;
   padding: 5px 10px; font: inherit; cursor: pointer;
+  transition: filter var(--ease), background var(--ease), color var(--ease), transform 80ms;
 }
+button:hover { filter: brightness(1.12); }
+button:active { transform: translateY(1px); }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 dialog { background: #1b1e2b; color: var(--text); border: 1px solid #333; border-radius: var(--radius); width: 90%; max-width: 480px; }
 dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+dialog[open] { animation: pop 160ms ease-out; }
+@keyframes pop { from { opacity: 0; transform: scale(0.97); } }
+@media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; animation: none !important; } }
 dialog label { display: block; margin-bottom: 8px; color: var(--muted); }
 dialog input, dialog textarea {
   display: block; width: 100%; box-sizing: border-box; margin-top: 3px;
@@ -173,7 +244,7 @@ dialog .check input { width: auto; margin: 0; accent-color: var(--accent); }
 #set-keys .tool { display: inline-block; }
 #set-msg { color: #ffb86b; min-height: 1.2em; margin: 6px 0; }
 #profiles h2 { margin: 0 0 6px; color: var(--accent); font-size: 1.2em; }
-#profile-news { margin: 0 0 10px; padding: 8px 10px; background: rgba(255, 122, 184, 0.15); border-left: 3px solid var(--accent); border-radius: 6px; }
+#profile-news { margin: 0 0 10px; padding: 8px 10px; background: color-mix(in srgb, var(--accent) 15%, transparent); border-left: 3px solid var(--accent); border-radius: 6px; }
 #profile-news[hidden] { display: none; }
 #profiles .hint { margin: 0 0 10px; color: var(--muted); }
 #profile-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
