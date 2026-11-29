@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('api', {
   load: () => ipcRenderer.invoke('load'),
   save: (cards) => ipcRenderer.invoke('save', cards),
   skills: () => ipcRenderer.invoke('skills'),
+  onSkills: (fn) => ipcRenderer.on('skills', (_, d) => fn(d)),
   builds: () => ipcRenderer.invoke('builds'),
   saveBuilds: (b) => ipcRenderer.invoke('save-builds', b),
   useProfile: (name) => ipcRenderer.invoke('use-profile', name),

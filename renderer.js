@@ -5,6 +5,8 @@ let cards = [];
 let editing = null;
 let skills = [];
 let conditions = {};
+let supports = [];
+let charas = [];
 let builds = {};
 let buildsError = '';
 
@@ -137,46 +139,31 @@ function cardContent(c, box) {
       let res = buildResults(c, update);
       box.append(res);
     }
+    // update() repaints only the results so the search box keeps focus while typing
     if (c.skills) {
-      const q = document.createElement('input');
-      q.type = 'search';
-      q.className = 'skill-search';
-      q.placeholder = t('Buscar habilidad (nombre o descripción)');
-      q.setAttribute('aria-label', t('Buscar habilidad'));
-      q.value = c.query || '';
-      // update only the results so the input keeps focus while typing
       const update = () => { const n = skillResults(c, update); res.replaceWith(n); res = n; };
       let res = skillResults(c, update);
-      q.oninput = () => { c.query = q.value; update(); };
-      q.onchange = () => window.api.save(cards);
-      const sel = document.createElement('div');
-      sel.className = 'skill-filters';
-      for (const [key, label, opts] of SKILL_FILTERS) {
-        const s = document.createElement('select');
-        s.setAttribute('aria-label', t(label));
-        s.append(new Option(t('{label}: todos', { label: t(label) }), ''), ...opts.map(([v, x]) => new Option(t(x), v)));
-        s.value = c.filters?.[key] || '';
-        s.onchange = () => { c.filters = { ...c.filters, [key]: s.value }; window.api.save(cards); update(); };
-        sel.append(s);
-      }
-      box.append(q, sel, res);
+      box.append(searchField(c, 'query', t('Buscar habilidad (nombre o descripción)'), update, t('Buscar habilidad')),
+        filterSelects(SKILL_FILTERS, c, update), res);
+    }
+    if (c.supports) {
+      const update = () => { const n = supportResults(c, update); res.replaceWith(n); res = n; };
+      let res = supportResults(c, update);
+      box.append(searchField(c, 'query', t('Buscar carta (personaje, título o habilidad)'), update, t('Buscar carta')),
+        filterSelects(SUPPORT_FILTERS, c, update), res);
+    }
+    if (c.characters) {
+      const update = () => { const n = charaResults(c, update); res.replaceWith(n); res = n; };
+      let res = charaResults(c, update);
+      box.append(searchField(c, 'query', t('Buscar personaje (nombre, título o habilidad)'), update, t('Buscar personaje')),
+        filterSelects(CHARA_FILTERS, c, update), res);
     }
     if (c.condViewer) {
       const update = () => { const n = conditionResults(c); res.replaceWith(n); res = n; };
       let res = conditionResults(c);
-      const field = (key, placeholder) => {
-        const i = make('input', null, 'skill-search');
-        i.type = 'search'; // Chromium adds its own clear button
-        i.placeholder = placeholder;
-        i.setAttribute('aria-label', placeholder);
-        i.value = c[key] || '';
-        i.oninput = () => { c[key] = i.value; update(); };
-        i.onchange = () => window.api.save(cards);
-        return i;
-      };
-      const sk = field('skill', t('Filtrar por habilidad (elige de la lista)'));
+      const sk = searchField(c, 'skill', t('Filtrar por habilidad (elige de la lista)'), update);
       sk.setAttribute('list', 'skill-names');
-      box.append(field('query', t('Buscar condición (nombre o descripción)')), sk, howToRead(), res);
+      box.append(searchField(c, 'query', t('Buscar condición (nombre o descripción)'), update), sk, howToRead(), res);
     }
     if (c.html) {
       // already whitelist-sanitized in scrape.js; CSP also blocks any script
@@ -236,13 +223,77 @@ const TAG_LABELS = Object.fromEntries(SKILL_FILTERS.filter(([k]) => ['kind', 'st
 // style/distance: a skill with no tag of that group works for any, so it passes too
 const ANY_OK = new Set(['style', 'dist']);
 
-function passesFilters(s, filters) {
-  return SKILL_FILTERS.every(([key, , opts]) => {
+function passesFilters(s, filters, table = SKILL_FILTERS) {
+  return table.every(([key, , opts]) => {
     const v = filters?.[key];
     if (!v || s.tags.includes(v)) return true;
     return ANY_OK.has(key) && !opts.some(([t]) => s.tags.includes(t));
   });
 }
+// labels of the filters in use, for the line above the results
+const activeFilters = (table, c) => table.flatMap(([key, , opts]) => opts.filter(([v]) => v === c.filters?.[key]).map(([, x]) => t(x)));
+
+function searchField(c, key, placeholder, update, label = placeholder) {
+  const i = make('input', null, 'skill-search');
+  i.type = 'search'; // Chromium adds its own clear button
+  i.placeholder = placeholder;
+  i.setAttribute('aria-label', label);
+  i.value = c[key] || '';
+  i.oninput = () => { c[key] = i.value; update(); };
+  i.onchange = () => window.api.save(cards);
+  return i;
+}
+
+function filterSelects(table, c, update) {
+  const sel = make('div', null, 'skill-filters');
+  for (const [key, label, opts] of table) {
+    const s = document.createElement('select');
+    s.setAttribute('aria-label', t(label));
+    s.append(new Option(t('{label}: todos', { label: t(label) }), ''), ...opts.map(([v, x]) => new Option(t(x), v)));
+    s.value = c.filters?.[key] || '';
+    s.onchange = () => { c.filters = { ...c.filters, [key]: s.value }; window.api.save(cards); update(); };
+    sel.append(s);
+  }
+  return sel;
+}
+
+// support cards: tags come from supportList in scrape.js
+const SUPPORT_FILTERS = [
+  ['type', 'Tipo', [['speed', 'Velocidad'], ['stamina', 'Resistencia'], ['power', 'Potencia'], ['guts', 'Agallas'],
+    ['intelligence', 'Inteligencia'], ['friend', 'Amigo'], ['group', 'Grupo']]],
+  ['rarity', 'Rareza', [['ssr', 'SSR'], ['sr', 'SR'], ['r', 'R']]],
+  ['server', 'Versión', [['glb', 'Global'], ['jp', 'Solo Japón']]],
+];
+const SUPPORT_TYPES = Object.fromEntries(SUPPORT_FILTERS[0][2]);
+// GameTora support effect id -> [label, shown as %]
+const SUPPORT_EFFECTS = {
+  1: ['Bonus de amistad', true], 2: ['Efecto del ánimo', true], 3: ['Bonus de Velocidad'], 4: ['Bonus de Resistencia'],
+  5: ['Bonus de Potencia'], 6: ['Bonus de Agallas'], 7: ['Bonus de Inteligencia'], 8: ['Eficacia del entrenamiento', true],
+  9: ['Velocidad inicial'], 10: ['Resistencia inicial'], 11: ['Potencia inicial'], 12: ['Agallas iniciales'],
+  13: ['Inteligencia inicial'], 14: ['Amistad inicial'], 15: ['Bonus de carreras', true], 16: ['Bonus de fans', true],
+  17: ['Niveles de pista'], 18: ['Frecuencia de pistas', true], 19: ['Prioridad de especialidad'],
+  20: ['Tope de Velocidad'], 21: ['Tope de Resistencia'], 22: ['Tope de Potencia'], 23: ['Tope de Agallas'],
+  24: ['Tope de Inteligencia'], 25: ['Recuperación en eventos', true], 26: ['Eficacia de eventos', true],
+  27: ['Protección contra fallos', true], 28: ['Menos gasto de energía', true], 29: ['Eficacia de minijuegos', true],
+  30: ['Bonus de SP'], 31: ['Recuperación con amistad (Inteligencia)'], 33: ['Más pistas'], 9991: ['Más stats por pistas'],
+};
+const RARITY = ['', 'R', 'SR', 'SSR'];
+
+// characters: tags (aptitude A or better) come from charaList in scrape.js. Keys differ from the skill
+// filters on purpose: ANY_OK (no tag = fits any) is only right for skills
+const CHARA_FILTERS = [
+  ['track', 'Pista', [['turf', 'Césped'], ['dirt', 'Tierra']]],
+  ['distance', 'Distancia', [['sho', 'Sprint'], ['mil', 'Milla'], ['med', 'Media'], ['lng', 'Larga']]],
+  ['strategy', 'Estilo', [['run', 'Front'], ['ldr', 'Pace'], ['btw', 'Late'], ['cha', 'End']]],
+  ['server', 'Versión', [['glb', 'Global'], ['jp', 'Solo Japón']]],
+];
+// same order as the 10 aptitude letters
+const APTITUDES = [
+  ['Pista', ['Césped', 'Tierra']],
+  ['Distancia', ['Sprint', 'Milla', 'Media', 'Larga']],
+  ['Estilo', ['Front', 'Pace', 'Late', 'End']],
+];
+const STAT_LABELS = SUPPORT_FILTERS[0][2].slice(0, 5).map(([, label]) => label); // Velocidad … Inteligencia
 
 // GameTora effect type -> [label, value -> text]
 const pct = (v) => `${v / 100}%`;
@@ -370,10 +421,194 @@ function skillDetail(s) {
   for (const [key, label] of Object.entries(SOURCE_LABELS)) {
     const list = s.src?.[key];
     if (!list?.length) continue;
+    // a support card or character opens in its own card
+    const isChara = key.startsWith('char');
+    const target = cards.find((x) => (isChara ? x.characters : x.supports));
+    const all = isChara ? charas : supports;
     const ul = make('ul');
-    for (const n of list) ul.append(make('li', n, n.endsWith(' · JP') ? 'jp' : null));
+    list.forEach((n, i) => {
+      const li = make('li', null, n.endsWith(' · JP') ? 'jp' : null);
+      const item = target && all.find((x) => x.id === s.src[key + 'Ids']?.[i]);
+      if (!item) li.textContent = n;
+      else {
+        const b = make('button', null, 'link-btn');
+        b.title = isChara ? t('Abrir en la tarjeta de personajes') : t('Abrir en la tarjeta de cartas de apoyo');
+        b.append(thumb(item, 'support-mini'), n);
+        b.onclick = () => { target[isChara ? 'chara' : 'support'] = item.id; target.hidden = false; window.api.save(cards); render(); };
+        li.append(b);
+      }
+      ul.append(li);
+    });
     d.append(make('h4', `${t(label)} (${list.length})`), ul);
   }
+  return d;
+}
+
+// support card / character thumbnail; a support card's type icon in the corner still shows if the thumbnail is missing
+function thumb(x, cls) {
+  const box = make('span', null, cls);
+  const img = make('img');
+  img.src = x.icon;
+  img.alt = ''; // the name follows
+  img.onerror = () => img.remove();
+  box.append(img);
+  if (x.type) {
+    const ti = make('img', null, 'type-icon');
+    ti.src = `img/types/${x.type}.png`;
+    ti.alt = t(SUPPORT_TYPES[x.type]);
+    box.append(ti);
+  }
+  return box;
+}
+
+// search + filters over support cards or characters; key = the card field holding the open one's id
+function entryResults(c, update, { list, table, key, text, item, sort, loadingText }) {
+  const box = make('div', null, 'skills supports');
+  if (!list.length) { box.append(loading(loadingText)); return box; }
+  const words = searchWords(c.query);
+  const active = activeFilters(table, c);
+  // the open one (also opened from a skill's detail) stays on top even if the search doesn't match it
+  const pinned = list.find((x) => x.id === c[key]);
+  if (pinned) box.append(...item(pinned, c, update));
+  if (!words.length && !active.length) {
+    if (!pinned) box.append(empty(t('Escribe o elige un filtro en modo edición.')));
+    return box;
+  }
+  if (active.length) box.prepend(make('small', active.join(' · '), 'active-filters'));
+  const hits = list.filter((x) => x !== pinned && passesFilters(x, c.filters, table) && words.every((w) => plain(text(x)).includes(w)));
+  if (sort) hits.sort(sort);
+  if (!hits.length) box.append(empty(t('Sin resultados. Prueba con otras palabras o quita algún filtro.')));
+  for (const x of hits.slice(0, MAX_SKILLS)) box.append(...item(x, c, update));
+  if (hits.length > MAX_SKILLS) box.append(make('small', t('y {n} más… afina la búsqueda', { n: hits.length - MAX_SKILLS })));
+  return box;
+}
+
+// one line (thumbnail, name, chip, JP, title, Más) + its detail when open
+function entryItem(x, c, update, key, chip, detail) {
+  const p = make('p', null, 'support-row');
+  const text = make('span', null, 'support-text');
+  text.append(make('strong', x.name), chip);
+  if (x.tags.includes('jp')) text.append(make('span', 'JP', 'chip chip-jp'));
+  if (x.title) text.append(make('small', x.title, 'support-title'));
+  const open = c[key] === x.id;
+  const more = make('button', open ? t('Menos') : t('Más'), 'tool more-btn');
+  more.setAttribute('aria-expanded', String(open));
+  more.onclick = () => { c[key] = open ? null : x.id; window.api.save(cards); update(); };
+  p.append(thumb(x, 'support-thumb'), text, more);
+  return open ? [p, detail(x, c, update)] : [p];
+}
+
+// a row of buttons to pick one value (limit break, stars); items = [value, label, title]
+function pickBar(label, items, selected, pick, note) {
+  const bar = make('div', null, 'lb-bar');
+  bar.append(make('span', label, 'muted'));
+  for (const [v, text, title] of items) {
+    const b = make('button', text, 'lb-btn');
+    b.title = title;
+    b.setAttribute('aria-pressed', String(v === selected));
+    b.onclick = () => pick(v);
+    bar.append(b);
+  }
+  if (note) bar.append(make('span', note, 'muted'));
+  return bar;
+}
+
+// full skill lines (icon, SP, ☆, ＋, Más) by name; their open detail is c.detail.
+// unique: a unique skill can share its name with its inherited version, so prefer the 'uniq' one
+function skillRows(names, c, update, unique) {
+  const b = make('div', null, 'skills');
+  for (const n of names) {
+    const s = (unique && skills.find((k) => k.name === n && k.tags.includes('uniq'))) || skills.find((k) => k.name === n);
+    if (s) b.append(...skillItem(s, c, update));
+  }
+  return b;
+}
+
+function supportResults(c, update) {
+  return entryResults(c, update, {
+    list: supports, table: SUPPORT_FILTERS, key: 'support', item: supportItem, sort: (a, b) => b.rarity - a.rarity,
+    text: (x) => `${x.name} ${x.title} ${x.hints.join(' ')} ${x.events.join(' ')}`,
+    loadingText: t('Cargando cartas de apoyo de GameTora…'),
+  });
+}
+function supportItem(x, c, update) {
+  return entryItem(x, c, update, 'support', make('span', RARITY[x.rarity], `chip chip-${RARITY[x.rarity].toLowerCase()}`), supportDetail);
+}
+
+function fxGrid(list) {
+  const g = make('div', null, 'fx-grid');
+  for (const [type, v] of list) {
+    const [label, pct] = SUPPORT_EFFECTS[type] || [];
+    g.append(make('span', label ? t(label) : t('Efecto {n}', { n: type })),
+      make('span', v ? `${v}${pct ? '%' : ''}` : '—', v ? 'fx-val' : 'fx-val muted')); // — = not unlocked yet
+  }
+  return g;
+}
+
+function supportDetail(x, c, update) {
+  const d = make('div', null, 'skill-detail support-detail');
+  const lb = [0, 1, 2, 3, 4].includes(c.lb) ? c.lb : 4;
+  d.append(pickBar(t('Límite'), x.levels.map((lv, i) => [i, String(i), t('Límite {n} (nivel {lv})', { n: i, lv })]), lb,
+    (v) => { c.lb = v; window.api.save(cards); update(); }, t('Nivel {n}', { n: x.levels[lb] })));
+  if (x.effects.length) d.append(make('h4', t('Efectos')), fxGrid(x.effects.map(([type, v]) => [type, v[lb]])));
+  if (x.unique?.effects.length) d.append(make('h4', t('Efecto único (desde nivel {n})', { n: x.unique.level })), fxGrid(x.unique.effects));
+  if (x.hints.length) d.append(make('h4', t('Pistas de habilidades ({n})', { n: x.hints.length })), skillRows(x.hints, c, update));
+  if (x.events.length) d.append(make('h4', t('Habilidades de eventos ({n})', { n: x.events.length })), skillRows(x.events, c, update));
+  return d;
+}
+
+function charaResults(c, update) {
+  return entryResults(c, update, {
+    list: charas, table: CHARA_FILTERS, key: 'chara', item: charaItem,
+    text: (x) => `${x.name} ${x.title} ${[...x.unique, ...x.innate, ...x.awakening, ...x.events, ...(x.evolved || []).map(([n]) => n)].join(' ')}`,
+    loadingText: t('Cargando personajes de GameTora…'),
+  });
+}
+function charaItem(x, c, update) {
+  return entryItem(x, c, update, 'chara', make('span', '★'.repeat(x.rarity), 'chip chip-stars'), charaDetail);
+}
+
+function charaDetail(x, c, update) {
+  const d = make('div', null, 'skill-detail support-detail');
+  const star = x.stars.includes(c.stars) ? c.stars : 5;
+  const stats = x.stats[x.stars.indexOf(star)] || [];
+  d.append(pickBar(t('Estrellas'), x.stars.map((s) => [s, '★' + s, t('{n} estrellas', { n: s })]), star,
+    (v) => { c.stars = v; window.api.save(cards); update(); }));
+  // per stat: name, value at those stars, growth bonus
+  const g = make('div', null, 'stat-grid');
+  for (const label of STAT_LABELS) g.append(make('span', t(label), 'muted'));
+  STAT_LABELS.forEach((_, i) => g.append(make('strong', String(stats[i] ?? '—'))));
+  STAT_LABELS.forEach((_, i) => g.append(make('small', x.bonus[i] ? `+${x.bonus[i]}%` : '', 'stat-bonus')));
+  d.append(make('h4', t('Stats')), g);
+  // aptitude letters, coloured like in the game; APTITUDES follows the order of x.apt
+  const a = make('div', null, 'apt-grid');
+  let i = 0;
+  for (const [group, names] of APTITUDES) {
+    const row = make('span', null, 'apt-row');
+    for (const n of names) {
+      const cell = make('span', null, 'apt');
+      cell.append(t(n), make('b', x.apt[i], `apt-${x.apt[i]}`));
+      row.append(cell);
+      i++;
+    }
+    a.append(make('span', t(group), 'muted'), row);
+  }
+  d.append(make('h4', t('Aptitudes')), a);
+  if (x.unique.length) d.append(make('h4', t('Habilidad única')), skillRows(x.unique, c, update, true));
+  if (x.innate.length) d.append(make('h4', t('Habilidades iniciales ({n})', { n: x.innate.length })), skillRows(x.innate, c, update));
+  if (x.awakening.length) d.append(make('h4', t('Despertar ({n})', { n: x.awakening.length })), skillRows(x.awakening, c, update));
+  if (x.evolved?.length) {
+    const b = make('div', null, 'skills');
+    for (const [name, from] of x.evolved) {
+      const s = skills.find((k) => k.name === name && k.tags.includes('evo')) || skills.find((k) => k.name === name);
+      if (!s) continue;
+      const rows = skillItem(s, c, update);
+      if (from) rows[0].append(make('small', t('Evoluciona de: {name}', { name: from }), 'evo-from'));
+      b.append(...rows);
+    }
+    d.append(make('h4', t('Habilidades evolucionadas ({n})', { n: x.evolved.length })), b);
+  }
+  if (x.events.length) d.append(make('h4', t('Habilidades de eventos ({n})', { n: x.events.length })), skillRows(x.events, c, update));
   return d;
 }
 
@@ -381,7 +616,7 @@ function skillResults(c, update) {
   const box = document.createElement('div');
   box.className = 'skills';
   const words = searchWords(c.query);
-  const active = SKILL_FILTERS.flatMap(([key, , opts]) => opts.filter(([v]) => v === c.filters?.[key]).map(([, x]) => t(x)));
+  const active = activeFilters(SKILL_FILTERS, c);
   if (!skills.length) box.append(loading(t('Cargando habilidades de GameTora…')));
   else if (!words.length && !active.length) box.append(empty(t('Escribe o elige un filtro en modo edición.')));
   else {
@@ -951,9 +1186,13 @@ window.api.onOpenSettings(showSettings);
 addEventListener('resize', () => render());
 document.getElementById('profiles-btn').onclick = () => window.api.chooseProfile();
 window.api.onChooseProfile(showProfiles);
-window.api.skills().then((d) => {
+function setSkills(d) {
   skills = d.skills || [];
   conditions = d.conditions || {};
+  supports = d.supports || [];
+  charas = d.characters || [];
   document.getElementById('skill-names').replaceChildren(...[...new Set(skills.map((s) => s.name))].map((n) => new Option(n)));
   render();
-});
+}
+window.api.skills().then(setSkills);
+window.api.onSkills(setSkills); // fresh download from GameTora, after the local copy
