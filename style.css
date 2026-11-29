@@ -13,14 +13,24 @@
   --font-title: "M PLUS Rounded 1c", var(--font);
   --size: 14px;
   --ease: 150ms ease-out;
+  /* menus, dialogs and inputs carry a hint of the theme colour */
+  --panel: color-mix(in srgb, var(--accent) 7%, #1b1e2b);
+  --panel-hi: color-mix(in srgb, var(--accent) 12%, #2a2e40);
+  --field: color-mix(in srgb, var(--accent) 4%, #11131c);
+  --line: color-mix(in srgb, var(--accent) 28%, #3a3f55);
 }
 /* colour themes (Ajustes): only the accent changes; all are light so dark text on them stays readable */
 [data-theme="blue"] { --accent: #6cb8ff; }
 [data-theme="green"] { --accent: #6fdc9a; }
 [data-theme="gold"] { --accent: #ffc94d; }
 [data-theme="purple"] { --accent: #b99aff; }
-/* thin dark scrollbars instead of the grey Windows ones */
-* { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.25) transparent; }
+[data-theme="red"] { --accent: #ff7a7a; }
+[data-theme="teal"] { --accent: #5fe0d0; }
+[data-theme="orange"] { --accent: #ffa45c; }
+/* free colour (Ajustes): lightness raised to 65 % at least so dark text on it and accent titles stay readable */
+[data-theme="custom"] { --accent: hsl(from var(--pick, #ff7ab8) h s max(l, 65)); }
+/* thin scrollbars in the theme colour instead of the grey Windows ones */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--accent) 45%, transparent) transparent; }
 
 html, body { margin: 0; background: transparent; color: var(--text); font: var(--size)/1.45 var(--font); }
 #cards { font-size: calc(1em * var(--scale, 1)); }
@@ -31,7 +41,8 @@ main {
 
 .card {
   width: 400px; box-sizing: border-box; max-width: calc(100vw - 20px);
-  background: rgb(var(--bg-rgb) / var(--alpha, 0.78));
+  background: linear-gradient(color-mix(in srgb, var(--accent) calc(var(--alpha, 0.78) * 16%), transparent), transparent 44px)
+    rgb(var(--bg-rgb) / var(--alpha, 0.78));
   backdrop-filter: blur(8px);
   border-left: 3px solid var(--accent);
   border-radius: var(--radius);
@@ -41,7 +52,13 @@ main {
   --depth: 0 4px 14px rgb(0 0 0 / calc(var(--alpha, 0.78) * 0.45));
   box-shadow: var(--depth);
   outline: 1px solid rgb(255 255 255 / calc(var(--alpha, 0.78) * 0.08)); outline-offset: -1px;
+  transition: opacity 200ms ease-out;
 }
+/* view mode: a card under the mouse almost vanishes so the game behind it can be seen (clickable 🖱 cards don't) */
+body:not(.edit) .card.peek { opacity: 0.12; }
+/* content changed after refreshing the webs: brief glow */
+.card.changed { animation: flash 2.5s ease-out; }
+@keyframes flash { 0%, 30% { box-shadow: 0 0 0 2px var(--accent), 0 0 18px color-mix(in srgb, var(--accent) 60%, transparent); } }
 .card h2 { margin: 0 0 6px; font-size: 1.1em; display: flex; gap: 6px; }
 .fold, #panel h2, dialog h2, .tab { font-family: var(--font-title); font-weight: 700; }
 /* Moved cards: x/y saved per card; the rest stay in the right column */
@@ -49,7 +66,6 @@ main {
 /* Resizable from the bottom-right corner in edit mode (or if clickable); w/h saved per card */
 body.edit .card, .card.live, .card.sized { overflow: auto; }
 body.edit .card:not(.collapsed), .card.live:not(.collapsed) { resize: both; min-width: 220px; min-height: 60px; }
-.card.collapsed { height: auto !important; }
 /* Hidden cards: gone in every mode; turned back on from the "Tarjetas" menu */
 .card.off { display: none; }
 
@@ -63,9 +79,14 @@ body.edit .card:not(.collapsed), .card.live:not(.collapsed) { resize: both; min-
 .card.collapsed { padding-block: 6px; }
 .card.collapsed h2 { margin: 0; }
 .card.collapsed > :not(h2) { display: none; }
-.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
-.tab { background: rgba(255, 255, 255, 0.08); color: var(--muted); padding: 3px 8px; font-size: 0.85em; }
-.tab[aria-selected="true"] { background: var(--accent); color: #111; }
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 8px; border-bottom: 1px solid rgb(255 255 255 / 0.1); }
+.tab { position: relative; background: none; color: var(--muted); padding: 3px 8px 5px; font-size: 0.85em; border-radius: 4px 4px 0 0; }
+.tab:hover { color: var(--text); background: rgb(255 255 255 / 0.05); filter: none; }
+.tab[aria-selected="true"] { color: var(--accent); }
+/* underline of the active tab; renderer.js slides it from the previous tab */
+.tab[aria-selected="true"]::after {
+  content: ""; position: absolute; left: 6px; right: 6px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent);
+}
 .edit-btn, .tool { display: none; background: none; color: var(--muted); padding: 0 4px; }
 body.edit .edit-btn, body.edit .tool, .card.live .edit-btn, .card.live .tool { display: inline-block; }
 .edit-btn:hover, .tool:hover { color: var(--text); }
@@ -78,13 +99,13 @@ body.edit .edit-btn, body.edit .tool, .card.live .edit-btn, .card.live .tool { d
 /* Skill search card (GameTora): the box only shows in edit mode, results always */
 .skill-search {
   display: none; width: 100%; box-sizing: border-box; margin-bottom: 6px;
-  background: #11131c; color: var(--text); border: 1px solid #3a3f55; border-radius: 6px; padding: 6px; font: inherit;
+  background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit;
 }
 body.edit .skill-search, .card.live .skill-search { display: block; }
 .skill-filters { display: none; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 6px; }
 body.edit .skill-filters, .card.live .skill-filters { display: grid; }
 .skill-filters select, .skill-filters .build-name {
-  min-width: 0; background: #11131c; color: var(--text); border: 1px solid #3a3f55; border-radius: 6px; padding: 4px; font: inherit;
+  min-width: 0; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px; font: inherit;
 }
 .skill-filters select:focus-visible, .skill-filters .build-name:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .active-filters { display: block; margin-bottom: 6px; color: var(--accent); }
@@ -93,6 +114,9 @@ body.edit .skill-filters, .card.live .skill-filters { display: grid; }
 .skills p + p { border-top: 1px solid rgb(255 255 255 / 0.08); }
 body.edit .skills p:hover, .card.live .skills p:hover { background: rgb(255 255 255 / 0.05); }
 .skills strong { color: var(--text); }
+.skills p.rarity-r2 { background: linear-gradient(90deg, rgb(255 212 121 / 0.12), transparent 70%); }
+.skills p.rarity-evo { background: linear-gradient(90deg, rgb(143 227 255 / 0.12), transparent 70%); }
+.skills p.rarity-uniq { background: linear-gradient(90deg, rgb(255 154 158 / 0.12), rgb(250 208 108 / 0.08), rgb(124 200 255 / 0.08), transparent 80%); }
 .skills .rarity-r2 strong { color: #ffd479; }
 .skills .rarity-evo strong { color: #8fe3ff; }
 .skills .rarity-uniq strong {
@@ -129,6 +153,10 @@ body.edit .skills p:hover, .card.live .skills p:hover { background: rgb(255 255 
   content: ""; display: inline-block; width: 0.8em; height: 0.8em; margin-right: 8px; vertical-align: -0.1em;
   border: 2px solid var(--muted); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite;
 }
+/* soft entrance: new/re-enabled cards, the Tarjetas menu, toasts */
+.card.enter { animation: rise 220ms ease-out; }
+#panel:not([hidden]) { animation: rise 180ms ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 .updated { display: block; margin-top: 6px; color: var(--muted); font-size: 0.8em; }
 /* compact mode (Ajustes): less padding so cards cover less of the game */
@@ -138,9 +166,13 @@ body.compact .card h2 { margin-bottom: 3px; }
 body.compact .skills p { padding: 3px 4px; }
 #toast {
   position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 5; pointer-events: none;
-  padding: 8px 16px; border-radius: 999px; background: #1b1e2b; color: var(--text);
+  padding: 8px 16px; border-radius: 999px; background: var(--panel); color: var(--text);
   border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 4px 16px #0008;
 }
+#toast:not([hidden]) { animation: toast-in 200ms ease-out; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+#toast.ok { border-color: #6fdc9a; color: #c9f5da; }
+#toast.warn { border-color: #ffb86b; color: #ffdcb5; }
 #toast[hidden] { display: none; }
 .how-to { margin-bottom: 6px; font-size: 0.9em; }
 .how-to summary { color: var(--accent); cursor: pointer; }
@@ -165,6 +197,7 @@ body.compact .skills p { padding: 3px 4px; }
 .web p { margin: 6px 0; white-space: normal; }
 .web table { width: 100%; border-collapse: collapse; margin: 4px 0; }
 .web th, .web td { border: 1px solid rgba(255, 255, 255, 0.15); padding: 4px 6px; vertical-align: top; text-align: left; }
+.web tr:nth-child(even) > td { background: rgb(255 255 255 / 0.05); }
 .web th { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 .web img { margin: 0 4px 0 0; border-radius: 4px; vertical-align: middle; max-width: 100%; height: auto; }
 .web img[width="728"] { width: 100%; }
@@ -177,7 +210,7 @@ body.edit .fold:hover { filter: brightness(1.25); }
 #panel {
   position: fixed; top: 10px; left: 20px; z-index: 3; width: 280px; max-height: calc(100vh - 40px);
   display: flex; flex-direction: column; box-sizing: border-box; padding: 12px 14px;
-  background: #1b1e2b; border: 1px solid #3a3f55; border-radius: var(--radius); box-shadow: 0 4px 16px #0008;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 4px 16px #0008;
 }
 #panel[hidden] { display: none; }
 #panel h2 { margin: 0; font-size: 1.1em; color: var(--accent); }
@@ -187,7 +220,7 @@ body.edit .fold:hover { filter: brightness(1.25); }
 #toggles li > label:first-child { flex: 1; }
 #toggles .live-toggle { gap: 2px; padding: 4px; }
 #toggles label { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
-#toggles label:hover { background: #2a2e40; }
+#toggles label:hover { background: var(--panel-hi); }
 #toggles input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
 #toggles li > label:first-child:has(input:not(:checked)) { color: var(--muted); }
 #toggles .warn { color: #ffb86b; }
@@ -220,7 +253,7 @@ button:hover { filter: brightness(1.12); }
 button:active { transform: translateY(1px); }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
-dialog { background: #1b1e2b; color: var(--text); border: 1px solid #333; border-radius: var(--radius); width: 90%; max-width: 480px; }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); width: 90%; max-width: 480px; }
 dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 dialog[open] { animation: pop 160ms ease-out; }
 @keyframes pop { from { opacity: 0; transform: scale(0.97); } }
@@ -228,15 +261,15 @@ dialog[open] { animation: pop 160ms ease-out; }
 dialog label { display: block; margin-bottom: 8px; color: var(--muted); }
 dialog input, dialog textarea {
   display: block; width: 100%; box-sizing: border-box; margin-top: 3px;
-  background: #11131c; color: var(--text); border: 1px solid #3a3f55; border-radius: 6px; padding: 6px; font: inherit;
+  background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit;
 }
-dialog fieldset { border: 1px solid #3a3f55; border-radius: 8px; }
+dialog fieldset { border: 1px solid var(--line); border-radius: 8px; }
 dialog menu { display: flex; gap: 6px; justify-content: flex-end; padding: 0; }
 #del { background: #ff8a8a; margin-right: auto; }
 dialog .check { display: flex; gap: 8px; align-items: center; color: var(--text); }
 dialog .check input { width: auto; margin: 0; accent-color: var(--accent); }
 #settings h2 { margin: 0 0 10px; color: var(--accent); font-size: 1.2em; }
-#settings select { width: 100%; background: #11131c; color: var(--text); border: 1px solid #3a3f55; border-radius: 6px; padding: 6px; font: inherit; margin-top: 3px; }
+#settings select { width: 100%; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit; margin-top: 3px; }
 #settings .hint { display: block; margin: -4px 0 8px; color: var(--muted); }
 #settings .hint[hidden] { display: none; }
 #set-keys label { display: flex; align-items: center; gap: 6px; }
@@ -249,9 +282,9 @@ dialog .check input { width: auto; margin: 0; accent-color: var(--accent); }
 #profiles .hint { margin: 0 0 10px; color: var(--muted); }
 #profile-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 #profile-list li { display: flex; gap: 6px; align-items: center; }
-.profile { flex: 1; text-align: left; background: #2a2e40; color: var(--text); padding: 8px 10px; }
-.profile:hover { background: #353a50; }
+.profile { flex: 1; text-align: left; background: var(--panel-hi); color: var(--text); padding: 8px 10px; }
+.profile:hover { background: color-mix(in srgb, var(--accent) 20%, #2a2e40); }
 .profile.current { outline: 2px solid var(--accent); }
 .profile small { color: var(--muted); }
 #profiles .del-profile { display: inline-block; }
-#profiles select { width: 100%; background: #11131c; color: var(--text); border: 1px solid #3a3f55; border-radius: 6px; padding: 6px; font: inherit; }
+#profiles select { width: 100%; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit; }

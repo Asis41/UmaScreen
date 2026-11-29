@@ -13,8 +13,18 @@ const ZOOMS = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5];
 const ALPHAS = [0.78, 0.6, 0.4, 0.2, 0, 0.95];
 let baseAlpha = 0.78; // from Ajustes; a card's own ◐ overrides it
 
+// cards already on screen: only new or re-enabled ones fade in (render() rebuilds everything on every change)
+let seenCards = new Set();
+const cardKey = (c) => `${c.group || c.title}|${c.url || ''}|${c.section || ''}`;
+let changedKeys = new Set(); // cards whose web content changed in the last refresh: they glow once
+// short Web Animation, skipped if Windows has animations turned off
+const animate = (el, frames, opts) =>
+  el && !matchMedia('(prefers-reduced-motion: reduce)').matches && el.animate(frames, { duration: 200, easing: 'ease-out', ...opts });
+
 function render() {
   renderPanel();
+  const prevCards = seenCards;
+  seenCards = new Set();
   renderGroups();
   const shown = cards.filter((c) => !c.hidden);
   const leaders = new Set();
@@ -26,11 +36,14 @@ function render() {
     const a = members[c.tab] || c;
     const el = document.createElement('article');
     el.className = 'card';
+    seenCards.add(cardKey(c));
+    if (prevCards.size && !prevCards.has(cardKey(c))) el.classList.add('enter');
+    if (changedKeys.has(cardKey(c))) el.classList.add('changed');
     el.classList.toggle('collapsed', !!c.collapsed);
     el.classList.toggle('live', !!c.clickable);
     el.dataset.i = i;
     if (c.w) el.style.width = c.w + 'px';
-    if (c.h) el.style.height = c.h + 'px';
+    if (c.h && !c.collapsed) el.style.height = c.h + 'px'; // collapsed: just the title
     el.classList.toggle('sized', !!c.h);
     if (c.x != null) {
       el.classList.add('placed');
@@ -57,7 +70,13 @@ function render() {
     grip.onpointerdown = (e) => drag(e, el, c);
     const fold = make('button', title, 'fold');
     fold.setAttribute('aria-expanded', String(!c.collapsed));
-    fold.onclick = () => { c.collapsed = !c.collapsed; save(); };
+    fold.onclick = () => {
+      const from = el.offsetHeight;
+      c.collapsed = !c.collapsed;
+      save();
+      const now = list.querySelector(`.card[data-i="${i}"]`);
+      animate(now, { height: [from + 'px', now.offsetHeight + 'px'], overflow: ['hidden', 'hidden'] });
+    };
     const z = ZOOMS.indexOf(c.zoom || 1);
     h.append(grip, fold,
       tool('A−', t('Reducir texto'), () => { c.zoom = ZOOMS[Math.max(0, z - 1)]; save(); }),
@@ -78,7 +97,16 @@ function render() {
         const t = make('button', m.title, 'tab');
         t.setAttribute('role', 'tab');
         t.setAttribute('aria-selected', String(m === a));
-        t.onclick = () => { c.tab = k; save(); };
+        t.onclick = () => {
+          // slide the underline from the old tab to this one
+          const old = tabs.querySelector('[aria-selected="true"]');
+          const dx = old.offsetLeft + old.offsetWidth / 2 - (t.offsetLeft + t.offsetWidth / 2);
+          const sx = old.offsetWidth / t.offsetWidth;
+          c.tab = k;
+          save();
+          const now = list.querySelector(`.card[data-i="${i}"] .tab:nth-child(${k + 1})`);
+          animate(now, { transform: [`translateX(${dx}px) scaleX(${sx})`, 'none'] }, { pseudoElement: '::after' });
+        };
         tabs.append(t);
       });
       el.append(tabs);
@@ -670,13 +698,14 @@ document.getElementById('refresh').onclick = () => { toast(t('Actualizando webs�
 // short notice that fades by itself (never takes the mouse)
 const toastEl = document.getElementById('toast');
 let toastTimer;
-function toast(text) {
+function toast(text, kind = '') {
   toastEl.textContent = text;
+  toastEl.className = kind;
   toastEl.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4000);
 }
-window.api.onRefreshed(({ errors }) => toast(errors ? t('Webs actualizadas · {n} con error ⚠', { n: errors }) : t('Webs actualizadas ✓')));
+window.api.onRefreshed(({ errors }) => errors ? toast(t('Webs actualizadas · {n} con error ⚠', { n: errors }), 'warn') : toast(t('Webs actualizadas ✓'), 'ok'));
 document.getElementById('folder').onclick = () => window.api.openFolder();
 document.getElementById('restack').onclick = () => {
   if (!confirm(t('¿Volver a poner todas las tarjetas en la columna de la derecha? (tamaños y zoom se conservan)'))) return;
@@ -685,7 +714,18 @@ document.getElementById('restack').onclick = () => {
   render();
 };
 
-window.api.onCards((c) => { cards = c; render(); });
+window.api.onCards((c) => {
+  // after a refresh: glow on the cards whose downloaded content is different
+  const id = (x) => [x.title, x.url, x.section, x.selector].join('\n');
+  const old = new Map(cards.map((x) => [id(x), x]));
+  for (const n of c) {
+    const o = old.get(id(n));
+    if (o && n.updated !== o.updated && (n.html !== o.html || n.body !== o.body || n.image !== o.image)) changedKeys.add(cardKey(n));
+  }
+  cards = c;
+  render();
+  changedKeys = new Set();
+});
 // CSS resize writes the new size inline; keep it when the mouse is released
 document.addEventListener('mouseup', () => {
   let changed = false;
@@ -702,8 +742,11 @@ document.addEventListener('mouseup', () => {
 
 // Outside edit mode the window ignores the mouse; over a clickable card (or the open editor) it takes it back.
 let grabbing = false;
+let peeked; // card made see-through under the mouse (view mode)
 document.addEventListener('mousemove', (e) => {
   if (document.body.classList.contains('edit')) return;
+  const under = e.target.closest?.('.card:not(.live)');
+  if (under !== peeked) { peeked?.classList.remove('peek'); under?.classList.add('peek'); peeked = under; }
   const want = !!e.target.closest?.('.card.live') || !!document.querySelector('dialog[open]');
   if (want !== grabbing) { grabbing = want; window.api.clickThrough(!want); }
 });
@@ -736,6 +779,7 @@ function applyLang(lang) {
 function applyLook(s) {
   const root = document.documentElement;
   root.dataset.theme = s.theme;
+  root.style.setProperty('--pick', s.accent);
   root.style.setProperty('--scale', s.scale);
   root.style.setProperty('--alpha', s.alpha);
   baseAlpha = s.alpha;
@@ -830,6 +874,7 @@ function showSettings(s) {
   rem.value = s.remember == null ? '__ask' : s.remember;
   document.getElementById('set-lang').value = s.lang;
   document.getElementById('set-theme').value = s.theme;
+  document.getElementById('set-accent').value = s.accent;
   const scale = document.getElementById('set-scale');
   scale.replaceChildren(...s.scales.map((v) => new Option(`${Math.round(v * 100)} %`, v)));
   scale.value = s.scale;
@@ -886,6 +931,7 @@ const setLook = async (patch) => {
   showSettings(r);
 };
 document.getElementById('set-theme').onchange = (e) => setLook({ theme: e.target.value });
+document.getElementById('set-accent').onchange = (e) => setLook({ theme: 'custom', accent: e.target.value });
 document.getElementById('set-scale').onchange = (e) => setLook({ scale: Number(e.target.value) });
 document.getElementById('set-compact').onchange = (e) => setLook({ compact: e.target.checked });
 document.getElementById('set-alpha').onchange = (e) => {

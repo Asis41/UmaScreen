@@ -20,8 +20,9 @@ const ICON = path.join(__dirname, 'icon.png');
 // Global settings (not per configuration): shortcuts, screen, configuration to open at launch
 const SETTINGS = path.join(app.getPath('userData'), 'settings.json');
 const DEFAULT_KEYS = { edit: 'CommandOrControl+Shift+E', toggle: 'CommandOrControl+Shift+O', refresh: 'CommandOrControl+Shift+R' };
-let settings = { remember: null, display: null, lang: null, theme: 'pink', scale: 1, alpha: 0.78, compact: false, keys: { ...DEFAULT_KEYS } };
-const THEMES = ['pink', 'blue', 'green', 'gold', 'purple']; // CSS [data-theme] in style.css
+let settings = { remember: null, display: null, lang: null, theme: 'pink', accent: '#ff7ab8', scale: 1, alpha: 0.78, compact: false, keys: { ...DEFAULT_KEYS } };
+const THEMES = ['pink', 'blue', 'green', 'gold', 'purple', 'red', 'teal', 'orange', 'custom']; // CSS [data-theme] in style.css
+const HEX_RE = /^#[0-9a-f]{6}$/i; // free colour of the 'custom' theme: goes into a CSS variable
 const SCALES = [0.8, 0.9, 1, 1.1, 1.25, 1.4]; // text size of every card
 const ALPHAS = [0.95, 0.78, 0.6, 0.4, 0.2, 0]; // card background opacity (same values as ◐ in renderer.js)
 function loadSettings() {
@@ -287,6 +288,7 @@ function getSettings() {
     remember: settings.remember,
     lang: settings.lang,
     theme: THEMES.includes(settings.theme) ? settings.theme : 'pink',
+    accent: HEX_RE.test(settings.accent) ? settings.accent : '#ff7ab8',
     scale: SCALES.includes(settings.scale) ? settings.scale : 1,
     alpha: ALPHAS.includes(settings.alpha) ? settings.alpha : 0.78,
     compact: !!settings.compact,
@@ -321,6 +323,7 @@ function setSettings(patch = {}) {
     tray?.setToolTip(`UmaScreen · ${profile || t('Predeterminada')}`);
   }
   if (THEMES.includes(patch.theme)) settings.theme = patch.theme;
+  if (HEX_RE.test(patch.accent)) settings.accent = patch.accent;
   if (SCALES.includes(patch.scale)) settings.scale = patch.scale;
   if (ALPHAS.includes(patch.alpha)) settings.alpha = patch.alpha;
   if ('compact' in patch) settings.compact = !!patch.compact;
