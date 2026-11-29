@@ -2,7 +2,7 @@ const { app, BrowserWindow, globalShortcut, ipcMain, screen, shell, Tray, Menu }
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { scrape, fetchSkills, fetchSkillIcon, fetchLatestCM, isNewer, fetchLatestRelease } = require('./scrape');
+const { scrape, fetchSkills, fetchImage, fetchLatestCM, isNewer, fetchLatestRelease } = require('./scrape');
 const { t, setLang } = require('./i18n');
 const { cleanBuilds } = require('./builds');
 
@@ -11,8 +11,10 @@ const DEFAULT_STORE = path.join(app.getPath('userData'), 'cards.json');
 const PROFILES = path.join(app.getPath('userData'), 'profiles');
 let STORE = DEFAULT_STORE;
 let profile = '';
-const SKILLS = path.join(app.getPath('userData'), 'skills-v6.json');
+const SKILLS = path.join(app.getPath('userData'), 'skills-v9.json');
 const ICONS = path.join(app.getPath('userData'), 'skill-icons');
+const SUPPORT_ICONS = path.join(app.getPath('userData'), 'support-icons');
+const CHARA_ICONS = path.join(app.getPath('userData'), 'chara-icons');
 const REFRESH_MS = 30 * 60 * 1000;
 
 const ICON = path.join(__dirname, 'icon.png');
@@ -52,12 +54,18 @@ let tray;
 let editMode = false;
 
 function load() {
-  try { return JSON.parse(fs.readFileSync(STORE, 'utf8')); }
+  let cards;
+  try { cards = JSON.parse(fs.readFileSync(STORE, 'utf8')); }
   catch (e) {
     // first run: starter cards. Any other error (corrupt file) throws so we never save over it.
     if (e.code !== 'ENOENT') throw e;
-    return JSON.parse(fs.readFileSync(path.join(__dirname, 'defaults.json'), 'utf8'));
+    cards = JSON.parse(fs.readFileSync(path.join(__dirname, 'defaults.json'), 'utf8'));
   }
+  // every configuration gets these GameTora cards, switched off (turned on from the "Tarjetas" menu)
+  for (const [key, title] of [['supports', t('Cartas de apoyo (GameTora)')], ['characters', t('Personajes (GameTora)')]]) {
+    if (!cards.some((c) => c[key])) cards.push({ title, body: '', image: '', [key]: true, query: '', hidden: true });
+  }
+  return cards;
 }
 
 function save(cards) {
@@ -211,16 +219,16 @@ async function refreshAll() {
   if (results.size) win?.webContents.send('refreshed', { errors });
 }
 
-// ~130 icons shared by ~2000 skills: each is downloaded once, then only new ones
-async function downloadIcons(list) {
-  fs.mkdirSync(ICONS, { recursive: true });
-  const file = (id) => path.join(ICONS, id + '.png');
+// skill icons (~130 shared by ~2000 skills) and support card thumbnails: each is downloaded once, then only new ones
+async function downloadImages(dir, ids, kind) {
+  fs.mkdirSync(dir, { recursive: true });
+  const file = (id) => path.join(dir, id + '.png');
   // ids come from GameTora and become file names: digits only
-  const missing = [...new Set(list.map((s) => s.icon))].filter((id) => /^\d+$/.test(id) && !fs.existsSync(file(id)));
+  const missing = [...new Set(ids)].filter((id) => /^\d+$/.test(id) && !fs.existsSync(file(id)));
   const worker = async () => {
     for (let id; (id = missing.pop());) {
       try {
-        const png = await fetchSkillIcon(id);
+        const png = await fetchImage(kind, id);
         fs.writeFileSync(file(id) + '.tmp', png);
         fs.renameSync(file(id) + '.tmp', file(id));
       } catch {} // a missing icon just isn't shown; retried next start
@@ -246,26 +254,44 @@ const prepareSkills = (data) => {
       desc_es: es.descs?.[s.desc] || '',
     })),
     conditions: Object.fromEntries(Object.entries(data.conditions || {}).map(([n, c]) => [n, { ...c, es: es.conditions?.[n] || {} }])),
+    supports: (data.supports || []).map((x) => ({ ...x, icon: pathToFileURL(path.join(SUPPORT_ICONS, x.id + '.png')).href })),
+    characters: (data.characters || []).map((x) => ({ ...x, icon: pathToFileURL(path.join(CHARA_ICONS, x.id + '.png')).href })),
   };
 };
 
 async function updateSkills() {
-  const data = await fetchSkills(); // { skills, conditions }
-  await downloadIcons(data.skills);
+  const data = await fetchSkills(); // { skills, conditions, supports, characters }
+  await downloadImages(ICONS, data.skills.map((s) => s.icon), 'skill');
+  await downloadImages(SUPPORT_ICONS, data.supports.map((x) => x.id), 'support');
+  await downloadImages(CHARA_ICONS, data.characters.map((x) => x.id), 'chara');
   fs.writeFileSync(SKILLS + '.tmp', JSON.stringify(data));
   fs.renameSync(SKILLS + '.tmp', SKILLS);
   return data;
 }
 
-// cached copy answers at once; a fresh download replaces it for next start
-async function skills() {
-  try {
-    const cached = JSON.parse(fs.readFileSync(SKILLS, 'utf8'));
-    updateSkills().catch(() => {});
-    return prepareSkills(cached);
-  } catch {
-    return updateSkills().then(prepareSkills, () => ({ skills: [], conditions: {} }));
+// no cache yet (first start, or GameTora was down): the copy shipped in the build, made by tools/skills-backup.js
+const BACKUP = path.join(__dirname, 'skills-backup');
+function backupSkills() {
+  for (const [from, dir] of [['icons', ICONS], ['supports', SUPPORT_ICONS], ['charas', CHARA_ICONS]]) {
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of fs.readdirSync(path.join(BACKUP, from))) {
+      const dst = path.join(dir, f);
+      if (!fs.existsSync(dst)) fs.writeFileSync(dst, fs.readFileSync(path.join(BACKUP, from, f))); // copyFile can't read from asar
+    }
   }
+  return JSON.parse(fs.readFileSync(path.join(BACKUP, 'skills.json'), 'utf8'));
+}
+
+// the local copy answers at once; the download runs behind and replaces it on disk and on screen
+async function skills() {
+  let local;
+  try { local = JSON.parse(fs.readFileSync(SKILLS, 'utf8')); } catch {
+    try { local = backupSkills(); } catch {}
+  }
+  const fresh = updateSkills().then(prepareSkills);
+  if (!local) return fresh.catch(() => ({ skills: [], conditions: {} }));
+  fresh.then((d) => win?.webContents.send('skills', d), () => {});
+  return prepareSkills(local);
 }
 
 const ACTIONS = { edit: () => setEditMode(!editMode), toggle: () => toggleVisible(), refresh: () => refreshAll() };

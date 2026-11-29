@@ -1,11 +1,12 @@
 {
   "name": "umascreen",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "test": "node test/scrape.test.js && node test/i18n.test.js && node test/builds.test.js",
+    "predist": "node tools/skills-backup.js",
     "dist": "electron-builder --win portable"
   },
   "build": {
@@ -20,6 +21,8 @@
       "es.json",
       "icon.png",
       "fonts/**",
+      "skills-backup/**",
+      "img/**",
       "!test"
     ],
     "win": {

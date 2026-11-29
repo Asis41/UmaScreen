@@ -14,6 +14,8 @@ for (const f of ['renderer.js', 'main.js']) {
 // labels in tables that are translated where they are used: t(label)
 const renderer = read('renderer.js');
 const blocks = [/const SKILL_FILTERS = \[[\s\S]*?\n\];/, /const EFFECTS = \{[\s\S]*?\n\};/, /const SOURCE_LABELS = \{[\s\S]*?\n\};/,
+  /const SUPPORT_FILTERS = \[[\s\S]*?\n\];/, /const SUPPORT_EFFECTS = \{[\s\S]*?\n\};/,
+  /const CHARA_FILTERS = \[[\s\S]*?\n\];/, /const APTITUDES = \[[\s\S]*?\n\];/,
   /const ACTION_LABELS = \{.*\};/, /for \(const x of \[[\s\S]*?\]\) d\.append/];
 for (const re of blocks) {
   const b = renderer.match(re);
