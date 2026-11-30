@@ -5,6 +5,7 @@ const { pathToFileURL } = require('url');
 const { scrape, fetchSkills, fetchImage, fetchLatestCM, isNewer, fetchLatestRelease } = require('./scrape');
 const { t, setLang } = require('./i18n');
 const { cleanBuilds } = require('./builds');
+const { makeBackup, listBackups, restoreBackup } = require('./backup');
 
 // "Predeterminada" is cards.json; each named configuration (one per CM, say) is profiles/<name>.json
 const DEFAULT_STORE = path.join(app.getPath('userData'), 'cards.json');
@@ -22,7 +23,7 @@ const ICON = path.join(__dirname, 'icon.png');
 // Global settings (not per configuration): shortcuts, screen, configuration to open at launch
 const SETTINGS = path.join(app.getPath('userData'), 'settings.json');
 const DEFAULT_KEYS = { edit: 'CommandOrControl+Shift+E', toggle: 'CommandOrControl+Shift+O', refresh: 'CommandOrControl+Shift+R' };
-let settings = { remember: null, display: null, lang: null, theme: 'pink', accent: '#ff7ab8', scale: 1, alpha: 0.78, compact: false, keys: { ...DEFAULT_KEYS } };
+let settings = { remember: null, display: null, lang: null, theme: 'pink', accent: '#ff7ab8', scale: 1, alpha: 0.78, compact: false, startHidden: false, guideSeen: false, keys: { ...DEFAULT_KEYS } };
 const THEMES = ['pink', 'blue', 'green', 'gold', 'purple', 'red', 'teal', 'orange', 'custom']; // CSS [data-theme] in style.css
 const HEX_RE = /^#[0-9a-f]{6}$/i; // free colour of the 'custom' theme: goes into a CSS variable
 const SCALES = [0.8, 0.9, 1, 1.1, 1.25, 1.4]; // text size of every card
@@ -126,6 +127,15 @@ function useProfile(name) {
   refreshAll(); // this configuration's own webs
   const cards = load();
   win.webContents.send('profile-used', { name, cards });
+  // quick guide once, after the first configuration is picked
+  if (!settings.guideSeen) {
+    settings.guideSeen = true;
+    saveSettings();
+    win.showInactive();
+    win.setIgnoreMouseEvents(false);
+    win.focus();
+    win.webContents.send('open-guide', settings.keys);
+  }
   return cards;
 }
 
@@ -318,6 +328,8 @@ function getSettings() {
     scale: SCALES.includes(settings.scale) ? settings.scale : 1,
     alpha: ALPHAS.includes(settings.alpha) ? settings.alpha : 0.78,
     compact: !!settings.compact,
+    startHidden: !!settings.startHidden,
+    backups: listBackups(app.getPath('userData')),
     scales: SCALES,
     alphas: ALPHAS,
     keys: settings.keys,
@@ -353,6 +365,7 @@ function setSettings(patch = {}) {
   if (SCALES.includes(patch.scale)) settings.scale = patch.scale;
   if (ALPHAS.includes(patch.alpha)) settings.alpha = patch.alpha;
   if ('compact' in patch) settings.compact = !!patch.compact;
+  if ('startHidden' in patch) settings.startHidden = !!patch.startHidden;
   if (patch.keys) {
     for (const [k, acc] of Object.entries(patch.keys)) {
       if (!(k in ACTIONS)) continue;
@@ -392,6 +405,13 @@ function setEditMode(on) {
 
 function toggleVisible() {
   win.isVisible() ? win.hide() : win.showInactive();
+  updateTrayMenu();
+}
+
+// toolbar button: leave edit mode first so the overlay comes back from the tray click-through, not covering the game
+function minimize() {
+  setEditMode(false);
+  win.hide();
   updateTrayMenu();
 }
 
@@ -437,10 +457,11 @@ app.whenReady().then(() => {
   try { removeOldCaches(); } catch {} // housekeeping only
   loadSettings();
   setLang(settings.lang);
+  try { makeBackup(app.getPath('userData'), new Date().toLocaleDateString('sv')); } catch {} // a failed copy must not stop the app
   // whole screen so cards can be dragged anywhere; it's transparent and click-through in view mode
   const { x, y, width, height } = targetDisplay().workArea;
   win = new BrowserWindow({
-    x, y, width, height,
+    x, y, width, height, show: !settings.startHidden, // hidden start: chooseProfile still shows it if it has to ask
     transparent: true, frame: false, resizable: false,
     skipTaskbar: true, hasShadow: false, icon: ICON,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
@@ -480,6 +501,9 @@ app.whenReady().then(() => {
   // while a shortcut field is being filled, the current shortcuts must not fire
   ipcMain.handle('pause-keys', (_, on) => (on ? globalShortcut.unregisterAll() : registerKeys()));
   ipcMain.handle('open-folder', () => shell.openPath(app.getPath('userData')));
+  ipcMain.handle('minimize', minimize);
+  // reload runs startup() again: remembered configuration, or the menu if it's not in the copy
+  ipcMain.handle('restore-backup', (_, name) => { restoreBackup(app.getPath('userData'), String(name)); win.reload(); });
 
   // first refresh happens once a configuration is picked (useProfile)
   setInterval(refreshAll, REFRESH_MS);
