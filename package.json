@@ -1,11 +1,11 @@
 {
   "name": "umascreen",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/scrape.test.js && node test/i18n.test.js && node test/builds.test.js",
+    "test": "node test/scrape.test.js && node test/i18n.test.js && node test/builds.test.js && node test/backup.test.js",
     "predist": "node tools/skills-backup.js",
     "dist": "electron-builder --win portable"
   },

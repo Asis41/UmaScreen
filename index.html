@@ -15,6 +15,7 @@
     <button id="restack" class="icon" title="Recolocar todas"><span class="sr">Recolocar todas</span></button>
     <button id="folder" class="icon" title="Carpeta de datos"><span class="sr">Carpeta de datos</span></button>
     <button id="settings-btn" class="icon" title="Ajustes"><span class="sr">Ajustes</span></button>
+    <button id="minimize" class="icon" title="Minimizar a la bandeja"><span class="sr">Minimizar a la bandeja</span></button>
   </header>
   <aside id="panel" hidden>
     <h2>Tarjetas</h2>
@@ -53,14 +54,30 @@
       <label class="check"><input type="checkbox" id="set-compact"> Modo compacto (menos espacio dentro de las tarjetas)</label>
       <label class="check"><input type="checkbox" id="set-autostart"> Arrancar con Windows</label>
       <small id="set-autostart-note" class="hint">Solo disponible en el .exe (no al ejecutar con npm start).</small>
+      <label class="check"><input type="checkbox" id="set-start-hidden"> Arrancar minimizado en la bandeja</label>
+      <small class="hint">Necesita una configuración fija en «Configuración al arrancar»; si hay que elegir, se abre igualmente.</small>
       <label>Pantalla del overlay <select id="set-display"></select></label>
       <label>Configuración al arrancar <select id="set-remember"></select></label>
       <fieldset>
         <legend>Atajos de teclado (haz clic en uno y pulsa la combinación)</legend>
         <div id="set-keys"></div>
       </fieldset>
+      <fieldset>
+        <legend>Copias de seguridad (una al día, se guardan 5)</legend>
+        <select id="set-backup" title="Copia de seguridad"></select>
+        <button type="button" id="set-restore">Restaurar</button>
+      </fieldset>
+      <button type="button" id="set-guide">Ver guía rápida</button>
       <p id="set-msg" role="status"></p>
       <menu><button value="close">Cerrar</button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="guide">
+    <form method="dialog">
+      <h2>Cómo se usa UmaScreen</h2>
+      <ul id="guide-list"></ul>
+      <menu><button value="close">Entendido</button></menu>
     </form>
   </dialog>
 

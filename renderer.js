@@ -17,6 +17,7 @@ let baseAlpha = 0.78; // from Ajustes; a card's own ◐ overrides it
 
 // cards already on screen: only new or re-enabled ones fade in (render() rebuilds everything on every change)
 let seenCards = new Set();
+const cardKind = (c) => ['skills', 'favorites', 'builds', 'condViewer', 'supports', 'characters'].find((k) => c[k]) || (c.url ? 'web' : 'note');
 const cardKey = (c) => `${c.group || c.title}|${c.url || ''}|${c.section || ''}`;
 let changedKeys = new Set(); // cards whose web content changed in the last refresh: they glow once
 // short Web Animation, skipped if Windows has animations turned off
@@ -80,7 +81,9 @@ function render() {
       animate(now, { height: [from + 'px', now.offsetHeight + 'px'], overflow: ['hidden', 'hidden'] });
     };
     const z = ZOOMS.indexOf(c.zoom || 1);
-    h.append(grip, fold,
+    const kind = make('span', null, 'kind kind-' + cardKind(a)); // icon of the active tab's type (img/icons, style.css)
+    kind.setAttribute('aria-hidden', 'true');
+    h.append(grip, kind, fold,
       tool('A−', t('Reducir texto'), () => { c.zoom = ZOOMS[Math.max(0, z - 1)]; save(); }),
       tool('A+', t('Ampliar texto'), () => { c.zoom = ZOOMS[Math.min(ZOOMS.length - 1, z + 1)]; save(); }),
       tool('◐', t('Transparencia del fondo ({p} %)', { p: Math.round((1 - (c.alpha ?? baseAlpha)) * 100) }), () => {
@@ -942,6 +945,7 @@ function toast(text, kind = '') {
 }
 window.api.onRefreshed(({ errors }) => errors ? toast(t('Webs actualizadas · {n} con error ⚠', { n: errors }), 'warn') : toast(t('Webs actualizadas ✓'), 'ok'));
 document.getElementById('folder').onclick = () => window.api.openFolder();
+document.getElementById('minimize').onclick = () => window.api.minimize();
 document.getElementById('restack').onclick = () => {
   if (!confirm(t('¿Volver a poner todas las tarjetas en la columna de la derecha? (tamaños y zoom se conservan)'))) return;
   for (const c of cards) { delete c.x; delete c.y; }
@@ -1094,6 +1098,27 @@ const settingsDlg = document.getElementById('settings');
 const ACTION_LABELS = { edit: 'Modo edición', toggle: 'Mostrar / ocultar', refresh: 'Actualizar webs' };
 const keyLabel = (acc) => acc.replace('CommandOrControl', 'Ctrl');
 
+// backups/ folder names: YYYY-MM-DD, or the state saved just before the last restore
+const backupLabel = (b) => (/^\d{4}-\d{2}-\d{2}$/.test(b) ? new Date(b + 'T00:00').toLocaleDateString(LANG) : t('Antes de la última restauración'));
+let settingsKeys = {};
+
+// quick guide: shown once after the first configuration is picked (main.js), and from Ajustes
+const guideDlg = document.getElementById('guide');
+function showGuide(keys) {
+  document.getElementById('guide-list').replaceChildren(...[
+    t('{edit}: modo edición. Mueve las tarjetas con ⠿, cambia su tamaño desde la esquina y edítalas con ✎.', { edit: keyLabel(keys.edit) }),
+    t('Fuera del modo edición los clics pasan al juego. Las tarjetas marcadas con 🖱 se pueden usar igualmente.'),
+    t('{toggle}: mostrar u ocultar. El botón — la esconde en la bandeja (junto al reloj); haz clic en su icono para volver.', { toggle: keyLabel(keys.toggle) }),
+    t('Menú «Tarjetas» (modo edición): activa o desactiva cada tarjeta.'),
+    t('Configuraciones: una por CM, cada una con sus propias tarjetas.'),
+    t('Ajustes (⚙): colores, tamaño del texto, atajos y copias de seguridad.'),
+    t('El juego debe estar en modo ventana o ventana sin bordes.'),
+  ].map((s) => make('li', s)));
+  if (!guideDlg.open) guideDlg.showModal();
+}
+window.api.onOpenGuide(showGuide);
+document.getElementById('set-guide').onclick = () => showGuide(settingsKeys);
+
 function showSettings(s) {
   document.getElementById('set-msg').textContent = s.error || '';
   const auto = document.getElementById('set-autostart');
@@ -1117,6 +1142,11 @@ function showSettings(s) {
   alpha.replaceChildren(...s.alphas.map((v) => new Option(`${Math.round((1 - v) * 100)} %`, v)));
   alpha.value = s.alpha;
   document.getElementById('set-compact').checked = s.compact;
+  document.getElementById('set-start-hidden').checked = s.startHidden;
+  const backup = document.getElementById('set-backup');
+  backup.replaceChildren(...s.backups.map((b) => new Option(backupLabel(b), b)));
+  backup.disabled = document.getElementById('set-restore').disabled = !s.backups.length;
+  settingsKeys = s.keys;
   document.getElementById('set-keys').replaceChildren(...Object.entries(ACTION_LABELS).map(([k, label]) => {
     const l = make('label', t(label) + ' ');
     const i = make('input');
@@ -1175,11 +1205,20 @@ document.getElementById('set-alpha').onchange = (e) => {
   window.api.save(cards);
   setLook({ alpha: Number(e.target.value) });
 };
-settingsDlg.addEventListener('close', () => {
-  // back to click-through unless we're in edit mode
+document.getElementById('set-start-hidden').onchange = async (e) => showSettings(await window.api.setSettings({ startHidden: e.target.checked }));
+document.getElementById('set-restore').onclick = async () => {
+  const name = document.getElementById('set-backup').value;
+  const msg = t('¿Restaurar la copia «{date}»? Se reemplazan tus tarjetas, configuraciones y builds (lo actual se guarda en «Antes de la última restauración»).', { date: backupLabel(name) });
+  if (!confirm(msg)) return;
+  try { await window.api.restoreBackup(name); } catch (e) { alert(errorText(e)); }
+};
+// back to click-through unless we're in edit mode (or another dialog is still open)
+const releaseMouse = () => {
   grabbing = false;
-  if (!document.body.classList.contains('edit')) window.api.clickThrough(true);
-});
+  if (!document.body.classList.contains('edit') && !document.querySelector('dialog[open]')) window.api.clickThrough(true);
+};
+settingsDlg.addEventListener('close', releaseMouse);
+guideDlg.addEventListener('close', releaseMouse);
 document.getElementById('settings-btn').onclick = () => window.api.openSettings();
 window.api.onOpenSettings(showSettings);
 // moving to another screen changes the size: re-clamp cards

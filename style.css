@@ -74,6 +74,16 @@ body.edit .card:not(.collapsed), .card.live:not(.collapsed) { resize: both; min-
   flex: 1; background: none; color: var(--accent); padding: 0; border-radius: 4px;
   font-weight: 600; text-align: left; text-shadow: inherit;
 }
+/* card type icon: monochrome SVG used as a mask, painted with the theme's accent */
+.kind { width: 1em; height: 1em; flex: none; align-self: center; background: var(--accent); mask: center / contain no-repeat; }
+.kind-web { mask-image: url(img/icons/web.svg); }
+.kind-note { mask-image: url(img/icons/note.svg); }
+.kind-favorites { mask-image: url(img/icons/favorites.svg); }
+.kind-builds { mask-image: url(img/icons/builds.svg); }
+.kind-skills { mask-image: url(img/icons/skills.svg); }
+.kind-condViewer { mask-image: url(img/icons/condViewer.svg); }
+.kind-supports { mask-image: url(img/icons/supports.svg); }
+.kind-characters { mask-image: url(img/icons/characters.svg); }
 .fold::before { content: "▾"; display: inline-block; width: 1.1em; transition: transform var(--ease); }
 .collapsed .fold::before { transform: rotate(-90deg); }
 .card.collapsed { padding-block: 6px; }
@@ -285,6 +295,7 @@ body:not(.edit) .card.live { box-shadow: 0 0 0 1px var(--accent), var(--depth); 
 #restack::before { content: "⤢"; }
 #folder::before { content: "📁"; }
 #settings-btn::before { content: "⚙"; }
+#minimize::before { content: "—"; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* only the main action stands out; the rest are quiet */
 #toolbar button:not(#add) { background: rgb(255 255 255 / 0.1); color: var(--text); }
