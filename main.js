@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, shell, Tray, Menu } = require('electron');
+const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, screen, shell, Tray, Menu } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -66,6 +66,7 @@ function load() {
   for (const [key, title] of [['supports', t('Cartas de apoyo (GameTora)')], ['characters', t('Personajes (GameTora)')]]) {
     if (!cards.some((c) => c[key])) cards.push({ title, body: '', image: '', [key]: true, query: '', hidden: true });
   }
+  if (!cards.some((c) => c.ocrSum)) cards.push({ title: t('Suma de pantalla'), body: '', image: '', ocrSum: true, hidden: true, w: 460, h: 150 });
   return cards;
 }
 
@@ -415,6 +416,23 @@ function minimize() {
   updateTrayMenu();
 }
 
+// "Suma de pantalla" card: the overlay page asks for a screen stream (getDisplayMedia) and reads the zone itself.
+// Never capture or process images here: in view mode this process holds the mouse hook that forwards the mouse to
+// the overlay, and any pause here freezes the cursor of the whole system.
+function grantScreen(req, callback) {
+  if (!req.frame || req.frame !== req.frame.top) return callback(null); // only the overlay page itself, no subframes
+  const id = String(targetDisplay().id);
+  desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).then(
+    (sources) => callback({ video: sources.find((x) => x.display_id === id) || sources[0] }),
+    () => callback(null),
+  );
+}
+// where the overlay window sits inside its screen, to map the zone onto the captured frame
+function ocrOffset() {
+  const b = win.getBounds(), d = targetDisplay().bounds;
+  return { x: b.x - d.x, y: b.y - d.y };
+}
+
 // newer Release on GitHub: Windows notification + first tray entry, both open its download page
 let update = null;
 async function checkUpdate() {
@@ -471,6 +489,7 @@ app.whenReady().then(() => {
   // the overlay only ever shows index.html: a dropped file/link must not navigate it, and no popups
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.session.setDisplayMediaRequestHandler(grantScreen);
   win.loadFile('index.html');
   win.webContents.on('did-finish-load', () => { setEditMode(false); startup(); });
 
@@ -502,6 +521,8 @@ app.whenReady().then(() => {
   ipcMain.handle('pause-keys', (_, on) => (on ? globalShortcut.unregisterAll() : registerKeys()));
   ipcMain.handle('open-folder', () => shell.openPath(app.getPath('userData')));
   ipcMain.handle('minimize', minimize);
+  ipcMain.handle('ocr-model', () => JSON.parse(fs.readFileSync(path.join(__dirname, 'ocr-digits.json'), 'utf8')));
+  ipcMain.handle('ocr-offset', ocrOffset);
   // reload runs startup() again: remembered configuration, or the menu if it's not in the copy
   ipcMain.handle('restore-backup', (_, name) => { restoreBackup(app.getPath('userData'), String(name)); win.reload(); });
 

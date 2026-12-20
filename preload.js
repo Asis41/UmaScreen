@@ -27,4 +27,6 @@ contextBridge.exposeInMainWorld('api', {
   onCards: (fn) => ipcRenderer.on('cards', (_, c) => fn(c)),
   onRefreshed: (fn) => ipcRenderer.on('refreshed', (_, r) => fn(r)),
   onEditMode: (fn) => ipcRenderer.on('edit-mode', (_, on) => fn(on)),
+  ocrModel: () => ipcRenderer.invoke('ocr-model'),
+  ocrOffset: () => ipcRenderer.invoke('ocr-offset'),
 });

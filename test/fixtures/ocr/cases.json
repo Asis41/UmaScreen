@@ -1,0 +1,9 @@
+[
+  { "file": "training-2.png", "height": 100, "cells": [6, null, 4, null, null, 19, null, 13, null, null] },
+  { "file": "training-3.png", "height": 93, "cells": [1, null, null, null, 7, 6, null, null, null, 24] },
+  { "file": "training-4.png", "height": 98, "cells": [1, null, 1, 19, null, 2, null, 4, 18, null] },
+  { "file": "training-5.png", "height": 97, "cells": [null, 1, 4, null, null, null, 6, 15, null, null] },
+  { "file": "training-6.png", "height": 97, "cells": [1, null, null, null, 8, 4, null, null, null, 28] },
+  { "file": "training-7.png", "height": 95, "cells": [1, null, 15, 20, null, 4, null, 7, 19, null] },
+  { "file": "training-8.png", "height": 101, "cells": [null, 3, 21, null, null, null, 10, 26, null, null] }
+]

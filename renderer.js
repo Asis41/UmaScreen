@@ -17,7 +17,7 @@ let baseAlpha = 0.78; // from Ajustes; a card's own ◐ overrides it
 
 // cards already on screen: only new or re-enabled ones fade in (render() rebuilds everything on every change)
 let seenCards = new Set();
-const cardKind = (c) => ['skills', 'favorites', 'builds', 'condViewer', 'supports', 'characters'].find((k) => c[k]) || (c.url ? 'web' : 'note');
+const cardKind = (c) => ['skills', 'favorites', 'builds', 'condViewer', 'supports', 'characters', 'ocrSum'].find((k) => c[k]) || (c.url ? 'web' : 'note');
 const cardKey = (c) => `${c.group || c.title}|${c.url || ''}|${c.section || ''}`;
 let changedKeys = new Set(); // cards whose web content changed in the last refresh: they glow once
 // short Web Animation, skipped if Windows has animations turned off
@@ -44,6 +44,7 @@ function render() {
     if (changedKeys.has(cardKey(c))) el.classList.add('changed');
     el.classList.toggle('collapsed', !!c.collapsed);
     el.classList.toggle('live', !!c.clickable);
+    el.classList.toggle('ocr', !!a.ocrSum);
     el.dataset.i = i;
     if (c.w) el.style.width = c.w + 'px';
     if (c.h && !c.collapsed) el.style.height = c.h + 'px'; // collapsed: just the title
@@ -123,6 +124,7 @@ function render() {
     cardContent(a, box);
     return [el];
   }));
+  sendOcrZone();
 }
 
 function cardContent(c, box) {
@@ -168,6 +170,7 @@ function cardContent(c, box) {
       sk.setAttribute('list', 'skill-names');
       box.append(searchField(c, 'query', t('Buscar condición (nombre o descripción)'), update), sk, howToRead(), res);
     }
+    if (c.ocrSum) box.append(ocrBox());
     if (c.html) {
       // already whitelist-sanitized in scrape.js; CSP also blocks any script
       const web = document.createElement('div');
@@ -187,6 +190,71 @@ function cardContent(c, box) {
       box.append(u);
     }
 }
+
+// "Suma de pantalla": sums on the left, a see-through 5x2 zone on the right that main reads with OCR every 2 s
+let ocrSums = null; // { rows: [n|null, n|null], total } from main
+function ocrBox() {
+  const wrap = make('div', null, 'ocr-wrap');
+  const zone = make('div', null, 'ocr-zone');
+  zone.title = t('Coloca este recuadro sobre los números (5 columnas x 2 filas)');
+  wrap.append(make('div', null, 'ocr-sums'), zone);
+  showOcrSums(wrap);
+  return wrap;
+}
+function showOcrSums(root = document) {
+  const v = (n) => (n == null ? '—' : n.toLocaleString(LANG));
+  for (const el of root.querySelectorAll('.ocr-sums')) {
+    el.replaceChildren(
+      make('div', `${t('Fila 1')}: ${v(ocrSums?.rows[0])}`),
+      make('div', `${t('Fila 2')}: ${v(ocrSums?.rows[1])}`),
+      make('div', `${t('Total')}: ${v(ocrSums?.total)}`, 'ocr-total'));
+  }
+}
+// Reading runs here, not in main (a busy main process freezes the mouse in view mode): a 4 fps stream of the
+// screen stays open while the card is shown, and every 0.5 s the zone is cut out of the current frame.
+let ocrZone = null; // zone in window coordinates (CSS px); null when the card is hidden or collapsed
+let ocrCap = null; // Promise of { stream, video, off, model }
+let ocrBusy = false;
+function sendOcrZone() {
+  const z = list.querySelector('.card:not(.collapsed) .ocr-zone')?.getBoundingClientRect();
+  ocrZone = z && z.width >= 10 && z.height >= 10 ? z : null;
+  if (!ocrZone) ocrStop();
+}
+function ocrStop() {
+  ocrCap?.then((c) => c.stream.getTracks().forEach((t) => t.stop()), () => {});
+  ocrCap = null;
+}
+async function ocrStart() {
+  const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 4 }, audio: false });
+  const video = document.createElement('video');
+  video.muted = true;
+  video.srcObject = stream;
+  await video.play();
+  return { stream, video, off: await window.api.ocrOffset(), model: await window.api.ocrModel() };
+}
+async function readOcr() {
+  if (!ocrZone || ocrBusy || document.hidden) return;
+  ocrBusy = true;
+  try {
+    ocrCap ||= ocrStart();
+    const { video, off, model } = await ocrCap;
+    const s = video.videoWidth / screen.width; // frame is in physical pixels, the zone in CSS px
+    const z = ocrZone;
+    if (!s || !z) return;
+    const w = Math.round(z.width * s), h = Math.round(z.height * s);
+    const cx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+    cx.drawImage(video, Math.round((off.x + z.x) * s), Math.round((off.y + z.y) * s), w, h, 0, 0, w, h);
+    const sums = sumCells(readCells({ width: w, height: h, data: cx.getImageData(0, 0, w, h).data }, model));
+    if (JSON.stringify(sums) !== JSON.stringify(ocrSums)) { ocrSums = sums; showOcrSums(); }
+  } catch (e) {
+    console.error('OCR:', e); // stream refused or ended (screen changed…): start a new one on the next tick
+    ocrStop();
+  } finally {
+    ocrBusy = false;
+  }
+}
+setInterval(readOcr, 500);
+
 
 // "Actualizado hace 12 minutos"; refreshed every minute without re-rendering (that would steal focus from search boxes)
 function ago(ms) {
@@ -977,6 +1045,7 @@ document.addEventListener('mouseup', () => {
     changed = true;
   }
   if (changed) window.api.save(cards);
+  sendOcrZone(); // a resized card moves its OCR zone
 });
 
 // Outside edit mode the window ignores the mouse; over a clickable card (or the open editor) it takes it back.
@@ -1222,7 +1291,7 @@ guideDlg.addEventListener('close', releaseMouse);
 document.getElementById('settings-btn').onclick = () => window.api.openSettings();
 window.api.onOpenSettings(showSettings);
 // moving to another screen changes the size: re-clamp cards
-addEventListener('resize', () => render());
+addEventListener('resize', () => { ocrStop(); render(); }); // another screen (Ajustes): new stream for it
 document.getElementById('profiles-btn').onclick = () => window.api.chooseProfile();
 window.api.onChooseProfile(showProfiles);
 function setSkills(d) {

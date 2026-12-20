@@ -84,6 +84,7 @@ body.edit .card:not(.collapsed), .card.live:not(.collapsed) { resize: both; min-
 .kind-condViewer { mask-image: url(img/icons/condViewer.svg); }
 .kind-supports { mask-image: url(img/icons/supports.svg); }
 .kind-characters { mask-image: url(img/icons/characters.svg); }
+.kind-ocrSum { mask-image: url(img/icons/ocrSum.svg); }
 .fold::before { content: "▾"; display: inline-block; width: 1.1em; transition: transform var(--ease); }
 .collapsed .fold::before { transform: rotate(-90deg); }
 .card.collapsed { padding-block: 6px; }
@@ -345,3 +346,29 @@ dialog .check input { width: auto; margin: 0; accent-color: var(--accent); }
 .profile small { color: var(--muted); }
 #profiles .del-profile { display: inline-block; }
 #profiles select { width: 100%; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit; }
+
+/* "Suma de pantalla": the card is see-through (no fill, no blur) so the OCR capture sees the game, not the card */
+.card.ocr { background: none; backdrop-filter: none; box-shadow: none; display: flex; flex-direction: column; }
+.card.ocr .content { flex: 1; display: flex; }
+.ocr-wrap { flex: 1; display: flex; gap: 10px; min-height: 70px; }
+.ocr-sums {
+  flex: none; min-width: 7.5em; padding: 6px 10px; border-radius: 8px;
+  background: rgb(var(--bg-rgb) / 0.85); font-variant-numeric: tabular-nums; align-self: center;
+}
+.ocr-total { font-weight: 800; color: var(--accent); }
+.ocr-zone { flex: 1; outline: 1px dashed var(--accent); outline-offset: 2px; }
+/* 5x2 guides while placing it (edit mode): column ticks above and below and a row tick on each side, all outside
+   the zone, because a line across a digit would join it to the edge and ocr.js would drop it */
+.ocr-zone { position: relative; }
+body.edit .ocr-zone::before, body.edit .ocr-zone::after {
+  content: ''; position: absolute; pointer-events: none;
+  --guide: color-mix(in srgb, var(--accent) 80%, transparent);
+}
+body.edit .ocr-zone::before {
+  inset: -9px 0; background: linear-gradient(to right, var(--guide) 2px, transparent 2px) 0 0 / 20% 100%;
+  mask: linear-gradient(#000 5px, transparent 5px calc(100% - 5px), #000 calc(100% - 5px));
+}
+body.edit .ocr-zone::after {
+  inset: 0 -9px; background: linear-gradient(to bottom, transparent calc(50% - 1px), var(--guide) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+  mask: linear-gradient(to right, #000 5px, transparent 5px calc(100% - 5px), #000 calc(100% - 5px));
+}

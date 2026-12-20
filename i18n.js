@@ -187,6 +187,11 @@ const EN = {
   'Escenario': 'Scenario',
   // support cards card (names of effects as GameTora writes them)
   'Cartas de apoyo (GameTora)': 'Support cards (GameTora)',
+  'Suma de pantalla': 'Screen sum',
+  'Coloca este recuadro sobre los números (5 columnas x 2 filas)': 'Place this box over the numbers (5 columns x 2 rows)',
+  'Fila 1': 'Row 1',
+  'Fila 2': 'Row 2',
+  'Total': 'Total',
   'Buscar carta (personaje, título o habilidad)': 'Search card (character, title or skill)',
   'Buscar carta': 'Search card',
   'Cargando cartas de apoyo de GameTora…': 'Loading support cards from GameTora…',
